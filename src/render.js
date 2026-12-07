@@ -9,6 +9,7 @@ import { vnoise, lerp, clamp } from './util.js';
 import { eyeHeight } from './sim.js';
 
 const CHUNK = 250;
+const critM = new THREE.Matrix4(), critE = new THREE.Euler(), critS = new THREE.Vector3(1, 1, 1), critQ = [0, 0, 0, 0];
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpC = new THREE.Color();
 
@@ -57,6 +58,21 @@ function treeGeometry(typeIdx, variant, theme) {
 }
 
 const box = (w, h, d, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
+function paint(geo, hex) {
+  const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  return geo;
+}
+// Small animals, drawn larger than life so they can be seen. Forward is +x.
+function critterGeo(k) {
+  const B = (w, h, d, x, y, z, hex) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+  let p;
+  if (k === 'squirrel') p = [B(0.5, 0.24, 0.22, 0, 0.05, 0, 0x8a5a2a), B(0.2, 0.2, 0.2, 0.32, 0.16, 0, 0x9a6a34), B(0.14, 0.5, 0.16, -0.3, 0.32, 0, 0xc07a3a), B(0.14, 0.14, 0.16, -0.38, 0.6, 0, 0xc07a3a)];
+  else if (k === 'rabbit') p = [B(0.48, 0.32, 0.28, 0, 0.08, 0, 0xb8b0a0), B(0.24, 0.24, 0.22, 0.3, 0.26, 0, 0xc4bcae), B(0.07, 0.34, 0.06, 0.28, 0.54, 0.07, 0xc4bcae), B(0.07, 0.34, 0.06, 0.28, 0.54, -0.07, 0xc4bcae), B(0.14, 0.14, 0.14, -0.28, 0.14, 0, 0xffffff)];
+  else p = [B(0.6, 0.2, 0.2, 0, 0, 0, 0x2f62d8), B(0.2, 0.18, 0.18, 0.36, 0.06, 0, 0x2f62d8), B(0.16, 0.06, 0.08, 0.52, 0.04, 0, 0xffb020), B(0.3, 0.04, 1.3, 0, 0.06, 0, 0x5a8af0), B(0.3, 0.04, 0.3, -0.4, 0.02, 0, 0x1f459a)];
+  return mergeGeometries(p).scale(1.6, 1.6, 1.6);
+}
 const M = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
 const MATS = { fur: new THREE.MeshLambertMaterial({ color: 0xc08a52, flatShading: true }), dark: M(0x8a5a30), belly: M(0xe6d2b0), white: M(0xffffff), black: M(0x151515), antler: M(0xe8dcc0), skin: M(0xf0c8a0), pants: M(0x4a4a3a), hat: M(0x2f5a2f) };
 
@@ -138,6 +154,7 @@ export class View {
     this.hand = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.02, 18), this.discMats);
     this.camera.add(this.hand);
 
+    this.crit = null; this.critT = 0; this.critGone = new Set();
     this.parts = [];
     const pg = new THREE.BoxGeometry(0.12, 0.12, 0.12);
     for (let i = 0; i < 70; i++) {
@@ -280,6 +297,15 @@ export class View {
       fl.geometry.computeVertexNormals();
       g.add(bg);
     }
+    // Small animals
+    this.crit = {};
+    const cmat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), slots = { squirrel: 0, rabbit: 0, bird: 0 };
+    for (const c of world.critters || []) { c.slot = slots[c.k]++; c.hid = false; }
+    for (const k of Object.keys(slots)) if (slots[k]) {
+      const im = new THREE.InstancedMesh(critterGeo(k), cmat, slots[k]);
+      im.frustumCulled = false; g.add(im); this.crit[k] = im;
+    }
+    this.critGone = new Set();
     // Rocks
     if (world.rockCount) {
       const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: th.rock, flatShading: true, map: this.tex.rock }), world.rockCount);
@@ -407,7 +433,7 @@ export class View {
 
   startFlight(msg, cb) {
     const s = msg.traj.samples;
-    this.fl = { s, dt: msg.traj.dt, n: s.length / 6, t: 0, dur: msg.dur, ev: msg.events, ei: 0, cb, done: false, hit: msg.res.hit, dir: new THREE.Vector3(0, 0, -1), spin: 0, seen: 0 };
+    this.fl = { s, dt: msg.traj.dt, n: s.length / 6, t: 0, dur: msg.dur, ev: msg.events, ei: 0, cb, done: false, hit: msg.res.hit, dir: new THREE.Vector3(0, 0, -1), spin: 0, seen: 0, T0: msg.res.ct || 0 };
     this.discLook(DISCS[msg.res.disc]);
     this.disc.visible = true; this.hand.visible = false;
     const a = this.trailGeo.attributes.position.array;
@@ -430,6 +456,7 @@ export class View {
       for (const c of this.chunks) c.g.visible = Math.hypot(c.x - cp.x, c.z - cp.z) < far;
     }
     for (const o of this.deer.values()) this.updateDeer(o, dt);
+    this.updateCritters(dt);
     for (const pt of this.parts) if (pt.life > 0) {
       pt.life -= dt; pt.v.y -= 12 * dt; pt.m.position.addScaledVector(pt.v, dt);
       pt.m.rotation.x += dt * 8; pt.m.rotation.y += dt * 6;
@@ -477,6 +504,24 @@ export class View {
     if (this.camera.position.y < cf) this.camera.position.y = cf;
     this.camera.lookAt(x, y + 0.3, z);
     if (!f.done && f.t >= f.dur + 0.5) { f.done = true; this.trail.visible = false; f.cb.onDone && f.cb.onDone(); }
+  }
+
+  // During a throw the animals follow the host's clock, so a hit lands on the animal everyone sees.
+  updateCritters(dt) {
+    const w = this.world; if (!this.crit || !w.critters) return;
+    const T = this.fl ? this.fl.T0 + this.fl.t : (this.critT += dt), cp = this.camera.position;
+    for (const c of w.critters) {
+      const im = this.crit[c.k], dx = c.x - cp.x, dz = c.z - cp.z;
+      if (this.critGone.has(c.id) || dx * dx + dz * dz > 280 * 280) {
+        if (!c.hid) { c.hid = true; critM.makeScale(0, 0, 0); im.setMatrixAt(c.slot, critM); }
+        continue;
+      }
+      c.hid = false;
+      w.critterPos(c, T, critQ);
+      critE.set(c.k === 'bird' ? Math.sin(T * 11 + c.ph) * 0.45 : 0, critQ[3], 0, 'YXZ');
+      critM.compose(tmpV.set(critQ[0], critQ[1], critQ[2]), tmpQ.setFromEuler(critE), critS); im.setMatrixAt(c.slot, critM);
+    }
+    for (const k in this.crit) this.crit[k].instanceMatrix.needsUpdate = true;
   }
 
   updateDeer(o, dt) {

@@ -97,6 +97,28 @@ export function generateWorld(seed, themeId) {
     world.baskets.push({ x, z, y: world.heightAt(x, z) });
   }
 
+  // ---- Small animals ----
+  // Each runs or flies a fixed loop, so its position at time T is the same on every machine.
+  const crng = mulberry32(seed ^ 0x2c1b3a);
+  world.critters = [];
+  for (let i = 0; i < 1300; i++) {
+    const a = crng() * Math.PI * 2, d = Math.sqrt(crng()) * (WORLD_R - 80), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    const kr = crng(), k = kr < 0.4 ? 'squirrel' : kr < 0.65 ? 'rabbit' : 'bird';
+    const r = k === 'bird' ? 14 + crng() * 22 : k === 'rabbit' ? 4 + crng() * 6 : 2 + crng() * 3.5;
+    const spd = k === 'bird' ? 8 + crng() * 4 : k === 'rabbit' ? 3.5 : 2.5;
+    const c = { id: world.critters.length, k, x, z, r, w: ((crng() < 0.5 ? -1 : 1) * spd) / r, ph: crng() * Math.PI * 2, h: k === 'bird' ? 4 + crng() * 9 : 0.2 };
+    if (k !== 'bird' && !world.isLand(x, z, 0.5)) continue;
+    world.critters.push(c);
+  }
+  // out = [x, y, z, heading]
+  world.critterPos = function (c, T, out) {
+    const a = c.ph + c.w * T;
+    out[0] = c.x + Math.cos(a) * c.r; out[2] = c.z + Math.sin(a) * c.r;
+    out[1] = Math.max(world.heightAt(out[0], out[2]), wl) + c.h + (c.k === 'bird' ? Math.sin(T * 0.7 + c.ph) * 1.2 : c.k === 'rabbit' ? Math.abs(Math.sin(T * 7 + c.ph)) * 0.35 : 0);
+    out[3] = Math.atan2(-Math.cos(a) * c.w, -Math.sin(a) * c.w);
+    return out;
+  };
+
   // ---- Trees ----
   const sp = theme.spacing;
   const half = Math.floor(WORLD_R / sp);

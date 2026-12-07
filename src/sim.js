@@ -1,7 +1,7 @@
 // Disc flight simulation. Pure and deterministic for a given seed: the host runs a
 // whole throw at once and sends the recorded path to everyone for playback.
 import { mulberry32, clamp } from './util.js';
-import { DEER, ZONES, WORLD_R } from './data.js';
+import { DEER, ZONES, WORLD_R, CRITTERS } from './data.js';
 import { TREE_MODELS } from './trees.js';
 import { HASH_CELL, HASH_N } from './world.js';
 
@@ -16,6 +16,8 @@ export function discPhys(d) {
     vmax: 22 + d.speed * 2.9,
     cd0: 0.074 - d.speed * 0.0033,
     cl0: 0.03 + d.glide * 0.016,
+    // How badly the disc flies when thrown below the speed it is built for.
+    lowpen: clamp((d.speed - 4) / 10, 0, 0.6),
     cla: 1.25, cda: 2.3,
     turn: d.turn, fade: d.fade, mass: d.mass || 0.175,
   };
@@ -102,7 +104,8 @@ function deerZone(lx, ly, lz, buck, cp) {
 }
 
 // deer: [{ id, x, z, yaw, buck }] (alive only). Returns the recorded flight.
-export function simulateThrow(world, deer, th) {
+// crit: { T0, gone } = animal clock at release and ids already hit this hole (optional).
+export function simulateThrow(world, deer, th, crit) {
   const ph = discPhys(th.disc);
   const rng = mulberry32(th.seed);
   const wl = world.waterLevel;
@@ -112,6 +115,8 @@ export function simulateThrow(world, deer, th) {
   let spin = 50 + th.speed * 2.2;
   const wx = th.wind.x, wz = th.wind.z;
   const vcruise = ph.vmax * 0.8;
+  // A fast disc thrown soft wobbles: more drag and an early, hard fade. Slow discs do not care.
+  const weak = ph.lowpen * clamp(1 - (th.speed / ph.vmax - 0.3) / 0.7, 0, 1);
   const samples = [], events = [];
   const closest = deer.map(() => 1e9);
   const dpre = deer.map((d) => ({ c: Math.cos(d.yaw), s: Math.sin(d.yaw), y: world.heightAt(d.x, d.z) }));
@@ -124,7 +129,13 @@ export function simulateThrow(world, deer, th) {
     const a = rng() * Math.PI * 2;
     n = rotate(n, Math.cos(a), 0, Math.sin(a), (rng() - 0.5) * 2 * amt);
   };
-  const ev = (k, s) => { if (events.length < 80) events.push({ t: +t.toFixed(3), k, x: +px.toFixed(2), y: +py.toFixed(2), z: +pz.toFixed(2), s: +s.toFixed(1) }); };
+  const ev = (k, s, i) => { if (events.length < 80) { const e = { t: +t.toFixed(3), k, x: +px.toFixed(2), y: +py.toFixed(2), z: +pz.toFixed(2), s: +s.toFixed(1) }; if (i !== undefined) e.i = i; events.push(e); } };
+  const near = [], critHits = [], cq = [0, 0, 0, 0];
+  if (crit && world.critters) for (const c of world.critters) {
+    if (crit.gone.includes(c.id)) continue;
+    const dx = c.x - th.x, dz = c.z - th.z;
+    if (dx * dx + dz * dz < 320 * 320) near.push(c);
+  }
   const sample = () => samples.push(Math.round(px * 50), Math.round(py * 50), Math.round(pz * 50), Math.round(n[0] * 100), Math.round(n[1] * 100), Math.round(n[2] * 100));
 
   sim: while (t < MAX_T) {
@@ -140,7 +151,7 @@ export function simulateThrow(world, deer, th) {
       const alpha = Math.asin(sinA);
       let cl = ph.cl0 + ph.cla * clamp(alpha, -0.3, 0.42);
       if (alpha > 0.42 || alpha < -0.3) cl *= 0.55; // stalled
-      const cd = ph.cd0 + ph.cda * alpha * alpha;
+      const cd = ph.cd0 * (1 + 1.6 * weak) + ph.cda * alpha * alpha;
       const q = (0.5 * RHO * s * s * AREA) / ph.mass;
       let lx = n[0] + sinA * ux, ly = n[1] + sinA * uy, lz = n[2] + sinA * uz;
       const ll = Math.sqrt(lx * lx + ly * ly + lz * lz);
@@ -150,7 +161,7 @@ export function simulateThrow(world, deer, th) {
       const hf = Math.sqrt(ux * ux + uz * uz);
       if (hf > 0.3 && spin > 8 && t - lastGroundT > 0.1) {
         const sN = s / vcruise;
-        const rate = K_TURN * -ph.turn * clamp((sN - 0.8) / 0.4, 0, 1.3) - K_FADE * ph.fade * clamp((1.02 - sN) / 0.5, 0, 1);
+        const rate = K_TURN * -ph.turn * clamp((sN - 0.8) / 0.4, 0, 1.3) - K_FADE * ph.fade * (1 + 2 * weak) * clamp((1.02 - sN) / 0.5, 0, 1);
         n = rotate(n, ux / hf, 0, uz / hf, rate * DT);
       }
     }
@@ -303,6 +314,16 @@ export function simulateThrow(world, deer, th) {
       }
     }
 
+    // --- Small animals ---
+    for (let i = 0; i < near.length; i++) {
+      const c = near[i]; if (!c) continue;
+      const dx = px - c.x, dz = pz - c.z, reach = c.r + 1.5;
+      if (dx * dx + dz * dz > reach * reach) continue;
+      world.critterPos(c, crit.T0 + t, cq);
+      const ex = px - cq[0], ey = py - cq[1], ez = pz - cq[2], hr = CRITTERS[c.k].hit;
+      if (ex * ex + ey * ey + ez * ez < hr * hr) { critHits.push(c.id); near[i] = null; ev('critter', Math.sqrt(vx * vx + vy * vy + vz * vz), c.id); }
+    }
+
     // --- Baskets ---
     const bk = world.baskets;
     if (bk) for (let i = 0; i < bk.length; i++) {
@@ -361,7 +382,7 @@ export function simulateThrow(world, deer, th) {
   const scared = [];
   for (let i = 0; i < deer.length; i++) if (closest[i] < 7 && !(hit && hit.deerId === deer[i].id)) scared.push(deer[i].id);
   return {
-    samples, events, dur: +t.toFixed(3), outcome, hit, scared, closest,
+    samples, events, dur: +t.toFixed(3), outcome, hit, scared, closest, critHits,
     end: { x: px, y: py, z: pz },
     stats: { dist: Math.hypot(px - sx0, pz - sz0), maxH, ricochets, skips, domeHits, waterSkips, branches },
   };

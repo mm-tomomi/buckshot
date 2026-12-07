@@ -3,7 +3,7 @@
 import { generateWorld } from './world.js';
 import { simulateThrow, makeThrow, SAMPLE_DT } from './sim.js';
 import { chooseCpuThrow } from './ai.js';
-import { DISCS, SENSE_LEVELS, TOOLS, ZONES, BONUS, throwPoints, WORLD_R, MAX_THROWS, FINAL_TURNS, WATER_PENALTY, STARTER_BAG, BASKET_POINTS } from './data.js';
+import { DISCS, SENSE_LEVELS, TOOLS, ZONES, BONUS, throwPoints, WORLD_R, MAX_THROWS, FINAL_TURNS, WATER_PENALTY, STARTER_BAG, BASKET_POINTS, CRITTERS, RICOCHET_PITY } from './data.js';
 import { mulberry32, hashInt, clamp, gauss } from './util.js';
 
 export class Game {
@@ -17,25 +17,28 @@ export class Game {
     this.token = 0;
     this.s = {
       phase: 'init', settings, hole: -1, holeSeed: 0, cycle: 0, turn: null, order: [],
-      deer: [], wind: { dir: 0, speed: 0 }, lures: [], firstHit: null,
+      deer: [], wind: { dir: 0, speed: 0 }, lures: [], firstHit: null, critGone: [], ct: 0,
       players: players.map((p) => ({
         id: p.id, name: p.name, color: p.color, cpu: !!p.cpu,
         bag: (p.bag && p.bag.length ? p.bag : STARTER_BAG).filter((id) => DISCS[id]),
         senseLvl: clamp(p.senseLvl | 0, 0, SENSE_LEVELS.length - 1),
         callLvl: clamp(p.callLvl | 0, 0, 2),
-        total: 0, holes: [], x: 0, z: 0, throws: 0, done: false, hit: null, basket: null, finalTurns: null,
+        total: 0, holes: [], extra: 0, x: 0, z: 0, throws: 0, done: false, hit: null, basket: null, finalTurns: null,
         senseLeft: 0, callLeft: 0, baitLeft: clamp(p.baits | 0, 0, TOOLS.bait.max), // bait is used up, not refilled each hole
       })),
     };
   }
   player(id) { return this.s.players.find((p) => p.id === id); }
-  snap() { return JSON.parse(JSON.stringify(this.s)); }
+  // Animal clock: seconds since the hole started.
+  ct() { return (Date.now() - this.ct0) / 1000; }
+  snap() { this.s.ct = +this.ct().toFixed(2); return JSON.parse(JSON.stringify(this.s)); }
   start() { this.startHole(0); }
 
   startHole(i) {
     const s = this.s, rng = this.rng;
     s.hole = i;
     s.holeSeed = hashInt(s.settings.seed, i + 1);
+    s.critGone = []; this.ct0 = Date.now();
     this.world = generateWorld(s.holeSeed, s.settings.theme);
     const ids = s.players.map((p) => p.id);
     if (i === 0) s.order = ids;
@@ -48,7 +51,7 @@ export class Game {
     s.players.forEach((p, k) => {
       const a = (k / n) * Math.PI * 2;
       p.x = Math.cos(a) * 3; p.z = Math.sin(a) * 3;
-      p.throws = 0; p.done = false; p.hit = null; p.basket = null; p.finalTurns = null;
+      p.throws = 0; p.done = false; p.hit = null; p.basket = null; p.finalTurns = null; p.extra = 0;
       p.senseLeft = SENSE_LEVELS[p.senseLvl].uses;
       p.callLeft = TOOLS.call.levels[p.callLvl].uses;
     });
@@ -124,10 +127,19 @@ export class Game {
     const disc = DISCS[p.bag[di]];
     const alive = s.deer.filter((d) => d.alive);
     const th = makeThrow(this.world, p, aim, disc, s.wind, (this.rng() * 2 ** 31) | 0);
-    const r = simulateThrow(this.world, alive, th);
+    const T0 = this.ct();
+    const r = simulateThrow(this.world, alive, th, { T0, gone: s.critGone });
 
     p.throws++;
-    const res = { pid: p.id, disc: disc.id, outcome: r.outcome, penalty: 0, dist: Math.round(r.stats.dist), throws: 0, hit: null };
+    const res = { pid: p.id, disc: disc.id, outcome: r.outcome, penalty: 0, dist: Math.round(r.stats.dist), throws: 0, hit: null, ct: +T0.toFixed(3), critters: [], rico: null };
+    for (const id of r.critHits) {
+      const k = this.world.critters[id].k, pts = CRITTERS[k].pts;
+      s.critGone.push(id); p.total += pts; p.extra += pts; res.critters.push({ k, pts });
+    }
+    if (!r.hit && r.outcome !== 'basket' && r.stats.ricochets >= 2) {
+      const n = Math.min(5, r.stats.ricochets), pts = n * RICOCHET_PITY;
+      p.total += pts; p.extra += pts; res.rico = { n, pts };
+    }
     if (r.outcome === 'water' || r.outcome === 'stuck') {
       p.throws += WATER_PENALTY; res.penalty = WATER_PENALTY;
       const l = this.world.nearestLand(r.end.x, r.end.z);
@@ -214,14 +226,14 @@ export class Game {
           tx = call.x + Math.cos(a) * stop; tz = call.z + Math.sin(a) * stop; why = 'call';
         } else if (d.scared) {
           const a = Math.atan2(d.z - d.scared.z, d.x - d.scared.x) + (rng() - 0.5) * (1.2 + tries * 0.3);
-          const r = 250 + rng() * 200;
+          const r = 60 + rng() * 50; // a spooked deer bolts, but never further than a throw
           tx = d.x + Math.cos(a) * r; tz = d.z + Math.sin(a) * r; why = 'scared';
         } else {
-          const a = upwind + gauss(rng) * 1.3, r = 15 + rng() * 45;
+          const a = upwind + gauss(rng) * 1.3, r = 15 + rng() * 30;
           tx = d.x + Math.cos(a) * r; tz = d.z + Math.sin(a) * r;
         }
         if (ok(tx, tz)) break;
-        if (tries === 15) { const l = w.nearestLand(clamp(tx, -WORLD_R, WORLD_R) * 0.6, clamp(tz, -WORLD_R, WORLD_R) * 0.6); tx = l.x; tz = l.z; }
+        if (tries === 15) { tx = d.x; tz = d.z; } // nowhere to go: stay put
       }
       d.yaw = Math.atan2(-(tz - d.z), tx - d.x);
       d.x = tx; d.z = tz; d.scared = null; d.wounded = false;
@@ -241,7 +253,7 @@ export class Game {
 
   endHole() {
     const s = this.s;
-    for (const p of s.players) p.holes[s.hole] = p.hit ? p.hit.points : p.basket ? p.basket.points : 0;
+    for (const p of s.players) p.holes[s.hole] = (p.hit ? p.hit.points : p.basket ? p.basket.points : 0) + p.extra;
     s.turn = null;
     const last = s.hole + 1 >= s.settings.holes;
     s.phase = last ? 'gameEnd' : 'holeEnd';

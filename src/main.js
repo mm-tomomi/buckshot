@@ -6,7 +6,7 @@ import { Game } from './game.js';
 import { HostNet, ClientNet, makeCode } from './net.js';
 import { generateWorld } from './world.js';
 import { store, newProfile, loadout, shopItems, buy, loadPrefs, savePrefs } from './profile.js';
-import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS, WORLD_R, BASKET_POINTS, discSway } from './data.js';
+import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS, WORLD_R, BASKET_POINTS, discSway, CRITTERS } from './data.js';
 import { angDiff, escapeHtml as esc, lerp, clamp } from './util.js';
 import { discArtUrl, ICONS } from './art.js';
 import { Jukebox, parseYouTube } from './music.js';
@@ -93,6 +93,13 @@ function showHelp() {
       <tr><td>Deer sense</td><td><kbd>Space</kbd></td></tr>
       <tr><td>Call / bait</td><td><kbd>Q</kbd> / <kbd>E</kbd></td></tr>
     </table>
+    <h3>Disc numbers</h3>
+    <table>
+      <tr><td>Speed</td><td>How hard it must be thrown. Fast discs go far at full power and fly badly when thrown soft.</td></tr>
+      <tr><td>Glide</td><td>Time in the air. High glide carries further and gets pushed around by wind.</td></tr>
+      <tr><td>Turn</td><td>Negative numbers drift right at high speed. A headwind makes it stronger.</td></tr>
+      <tr><td>Fade</td><td>Hook to the left as the disc slows. High fade holds its line in a headwind and skips.</td></tr>
+    </table>
     <h3>Rules</h3>
     <table>
       <tr><td>Goal</td><td>Hit a deer in the fewest throws. You throw from where your disc stops.</td></tr>
@@ -101,6 +108,8 @@ function showHelp() {
       <tr><td>Baskets</td><td>Land in a basket to finish the hole for ${BASKET_POINTS} points. Flags mark them.</td></tr>
       <tr><td>Sway</td><td>The power bar shakes during the windup. Drivers shake most, putters not at all.</td></tr>
       <tr><td>First hit</td><td>3 rounds remain for everyone else.</td></tr>
+      <tr><td>Animals</td><td>Squirrel ${CRITTERS.squirrel.pts}, rabbit ${CRITTERS.rabbit.pts}, bird ${CRITTERS.bird.pts}. The disc keeps flying.</td></tr>
+      <tr><td>Ricochet</td><td>Two or more bounces off trees or rocks without a deer: 20 points each.</td></tr>
       <tr><td>Tracks</td><td>Hoof prints show where deer moved. They fade after 5 rounds.</td></tr>
       <tr><td>Calls</td><td>The nearest deer call at the start of each turn. Listen for direction and distance.</td></tr>
       <tr><td>Fatal</td><td>Fast hit to the head, neck or vitals. That deer is gone.</td></tr>
@@ -298,14 +307,13 @@ function handle(m) {
       const pl = P(m.pid);
       view.startSense({ x: pl.x, z: pl.z }, m.range, 6);
       sound.sfx('sense');
-      if (m.pid !== app.myId) toast(`${esc(pl.name)}: deer sense`);
+      if (m.pid !== app.myId) toast('Deer sense');
       break;
     }
     case 'tool': {
       applyState(m.state);
-      const pl = P(m.pid), who = m.pid === app.myId ? 'You' : esc(pl.name);
       sound.sfx(m.kind);
-      if (m.pid !== app.myId) toast(`${who}: deer ${m.kind}`);
+      if (m.pid !== app.myId) toast(m.kind === 'call' ? 'Deer call' : 'Bait placed');
       else if (m.kind === 'bait') { profile.baits = Math.max(0, (profile.baits | 0) - 1); store.save(profile); }
       break;
     }
@@ -375,6 +383,8 @@ function applyState(s) {
   app.state = s;
   const turning = s.phase === 'turn';
   view.setState(s, turning ? s.turn : null);
+  if (!view.fl) view.critT = s.ct || 0;
+  view.critGone = new Set(s.critGone || []);
   const key = turning ? s.turn + ':' + s.cycle + ':' + s.hole + ':' + (P(s.turn) || {}).throws : null;
   if (turning && key !== app.lastTurn) {
     app.lastTurn = key; app.sentThrow = false; app.remote = null;
@@ -414,6 +424,11 @@ function startThrow(m) {
       else if (e.k === 'ground') { sound.sfx('ground', v); at(th.ground[1], 4, 3); }
       else if (e.k === 'branch') { sound.sfx('branch', v); at((th.canopy.oak || [0x448844])[0], 6, 4); }
       else if (e.k === 'stuck') sound.sfx('stuck');
+      else if (e.k === 'critter') {
+        const c = view.world.critters[e.i], info = CRITTERS[c.k];
+        view.critGone.add(e.i); sound.sfx('squeak'); at(c.k === 'bird' ? 0x5a8af0 : 0xc8b090, 10, 5);
+        toast(`${info.label} +${info.pts}`);
+      }
       else if (e.k === 'basket') { sound.sfx('basket'); at(0xffd23a, 10, 5); }
       else if (e.k === 'splash') { sound.sfx('splash'); at(0xd8f0ff, 16, 7); }
       else if (e.k === 'waterskip') { sound.sfx('waterskip'); at(0xd8f0ff, 6, 4); }
@@ -434,6 +449,7 @@ function startThrow(m) {
       else if (r.outcome === 'stuck') { toast(`${who}Stuck in tree +${r.penalty}`); sound.sfx('sad'); }
       else if (r.outcome === 'basket') { toast(`${who}Basket +${r.points}`); sound.sfx('ding'); }
       else if (!hit) toast(`${who}${r.dist} m`);
+      if (r.rico) toast(`Ricochet x${r.rico.n} +${r.rico.pts}`);
       if (mine && hit) { app.myHits++; if (hit.fatal) app.myFatal++; }
       if (app.pending) { const s = app.pending; app.pending = null; s.phase = s.phase === 'flight' ? 'flight' : s.phase; applyState(s); }
     },
@@ -564,7 +580,7 @@ function drawMinimap(pov, yaw) {
 function scoreTable(s, holeCol) {
   const rows = s.players.slice().sort((a, b) => b.total - a.total);
   return `<table><tr><th>#</th><th>Hunter</th>${holeCol ? '<th>This hole</th><th class="num">Throws</th><th class="num">Points</th>' : ''}<th class="num">Total</th></tr>
-    ${rows.map((p, i) => `<tr><td>${i + 1}</td><td><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}${p.id === app.myId ? ' (you)' : ''}</td>${holeCol ? `<td>${p.hit ? (p.hit.fatal ? 'Fatal ' : '') + ZONES[p.hit.zone].label : p.basket ? 'Basket' : 'No deer'}</td><td class="num">${p.throws}</td><td class="num">${p.hit ? p.hit.points : p.basket ? p.basket.points : 0}</td>` : ''}<td class="num"><b>${p.total}</b></td></tr>`).join('')}</table>`;
+    ${rows.map((p, i) => `<tr><td>${i + 1}</td><td><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}${p.id === app.myId ? ' (you)' : ''}</td>${holeCol ? `<td>${p.hit ? (p.hit.fatal ? 'Fatal ' : '') + ZONES[p.hit.zone].label : p.basket ? 'Basket' : 'No deer'}</td><td class="num">${p.throws}</td><td class="num">${(p.hit ? p.hit.points : p.basket ? p.basket.points : 0) + (p.extra || 0)}</td>` : ''}<td class="num"><b>${p.total}</b></td></tr>`).join('')}</table>`;
 }
 function showHoleEnd() {
   const s = app.state;
@@ -637,7 +653,7 @@ function frame(now) {
     const a = controls.aim;
     $('#stance').style.display = myTurn() ? 'block' : 'none';
     $('#mCrouch').style.width = Math.round(a.crouch * 100) + '%';
-    $('#mLean').style.cssText = `width:${Math.abs(a.lean) * 50}%;${a.lean < 0 ? 'right' : 'left'}:50%`;
+    { const lw = Math.abs(a.lean) * 50; $('#mLean').style.cssText = `width:${lw}%;left:${a.lean < 0 ? 50 - lw : 50}%`; }
     $('#crosshair').style.display = myTurn() ? 'block' : 'none';
   } else if (view.world) {
     // Menu backdrop: a slow orbit over the clearing.

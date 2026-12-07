@@ -7,6 +7,13 @@ export const UNIT = 10;
 export const MAX_THROWS = 20; // safety cap per hole
 export const FINAL_TURNS = 3; // turns everyone else gets after the first hit
 export const WATER_PENALTY = 2;
+// Small animals. Always moving; a disc that touches one scores and flies on.
+export const CRITTERS = {
+  squirrel: { label: 'Squirrel', pts: 75, hit: 0.55 },
+  rabbit: { label: 'Rabbit', pts: 100, hit: 0.6 },
+  bird: { label: 'Bird', pts: 200, hit: 0.8 },
+};
+export const RICOCHET_PITY = 20; // per bounce, from two bounces up, when the throw hits no deer
 export const BASKET_POINTS = 150; // bailout: far less than any deer
 // How far the aim wanders left and right during the windup. Putters have none, drivers the most.
 export function discSway(d) { return Math.min(1, Math.max(0, (d.speed - 3) / 9)) * 0.5; }
@@ -15,17 +22,25 @@ export const PLAYER_COLORS = ['#ff7a1a', '#3aa0ff', '#e84a8a', '#9be03a', '#b57a
 // Flight numbers follow disc golf convention: speed, glide, turn (negative = drifts
 // right at high speed), fade (hooks left as it slows). Everyone throws right-hand backhand.
 export const DISCS = {
-  buster:   { id: 'buster',   name: 'Buck Buster',        type: 'Driver',    speed: 11, glide: 5, turn: -1, fade: 3, price: 0,   color: '#ff5a1f', desc: 'Long. Hooks left at the end.' },
-  trailmix: { id: 'trailmix', name: 'Trail Mix',          type: 'Mid-range', speed: 5,  glide: 5, turn: -1, fade: 1, price: 0,   color: '#2f9bff', desc: 'Straight.' },
-  hookshot: { id: 'hookshot', name: 'Hook Shot',          type: 'Mid-range', speed: 5,  glide: 4, turn: 0,  fade: 3, price: 0,   color: '#b04cff', desc: 'Hooks left.' },
-  tapper:   { id: 'tapper',   name: 'Doe Tapper',         type: 'Putter',    speed: 2,  glide: 3, turn: 0,  fade: 1, price: 0,   color: '#ffd23a', desc: 'Short and accurate.' },
-  laser:    { id: 'laser',    name: 'Laser Pointer',      type: 'Fairway',   speed: 7,  glide: 4, turn: 0,  fade: 1, price: 250, color: '#ff3a6a', desc: 'Straight, medium range.' },
-  floaty:   { id: 'floaty',   name: 'Floaty McFloatface', type: 'Mid-range', speed: 4,  glide: 7, turn: -1, fade: 0, price: 250, color: '#7affd0', desc: 'Long glide. Wind pushes it around.' },
-  banana:   { id: 'banana',   name: 'Banana Slice',       type: 'Driver',    speed: 9,  glide: 5, turn: -4, fade: 1, price: 300, color: '#ffe84a', desc: 'Curves hard right at full power.' },
-  meathook: { id: 'meathook', name: 'Meat Hook',          type: 'Driver',    speed: 10, glide: 3, turn: 0,  fade: 5, price: 300, color: '#c22a2a', desc: 'Hooks hard left. Holds its line in wind.' },
-  roller:   { id: 'roller',   name: 'Roller Derby',       type: 'Driver',    speed: 8,  glide: 3, turn: -5, fade: 0, price: 350, color: '#3affa0', desc: 'Flips over and rolls along the ground.' },
-  brick:    { id: 'brick',    name: 'The Brick',          type: 'Putter',    speed: 1,  glide: 1, turn: 0,  fade: 2, price: 200, color: '#8a8a8a', mass: 0.21, desc: 'Heavy and short. Barely affected by wind.' },
-  ranger:   { id: 'ranger',   name: 'Long Ranger',        type: 'Driver',    speed: 13, glide: 5, turn: -2, fade: 2, price: 450, color: '#ffffff', desc: 'Longest range.' },
+  buster:   { id: 'buster',   name: 'Buck Buster',        type: 'Driver',    speed: 11, glide: 5, turn: -1, fade: 3, price: 0,   color: '#ff5a1f', desc: 'Distance. Needs full power, then fades left.' },
+  trailmix: { id: 'trailmix', name: 'Trail Mix',          type: 'Mid-range', speed: 5,  glide: 5, turn: -1, fade: 1, price: 0,   color: '#2f9bff', desc: 'Straight at any power.' },
+  hookshot: { id: 'hookshot', name: 'Hook Shot',          type: 'Mid-range', speed: 5,  glide: 4, turn: 0,  fade: 3, price: 0,   color: '#b04cff', desc: 'Dependable left hook. Steady in a headwind.' },
+  tapper:   { id: 'tapper',   name: 'Doe Tapper',         type: 'Putter',    speed: 2,  glide: 3, turn: 0,  fade: 1, price: 0,   color: '#ffd23a', desc: 'Short and accurate. No sway.' },
+  needle:   { id: 'needle',   name: 'Needle',             type: 'Putter',    speed: 3,  glide: 2, turn: 0,  fade: 0, price: 200, color: '#e8e8f0', desc: 'Dead straight. Drops where you aim.' },
+  brick:    { id: 'brick',    name: 'The Brick',          type: 'Putter',    speed: 1,  glide: 1, turn: 0,  fade: 2, price: 200, color: '#8a8a8a', mass: 0.21, desc: 'Heavy and short. Wind barely moves it.' },
+  laser:    { id: 'laser',    name: 'Laser Pointer',      type: 'Fairway',   speed: 7,  glide: 4, turn: 0,  fade: 1, price: 250, color: '#ff3a6a', desc: 'Straight through tight gaps.' },
+  floaty:   { id: 'floaty',   name: 'Floaty McFloatface', type: 'Mid-range', speed: 4,  glide: 7, turn: -1, fade: 0, price: 250, color: '#7affd0', desc: 'Hangs in the air. Rides a tailwind, flips in a headwind.' },
+  sidewind: { id: 'sidewind', name: 'Sidewinder',         type: 'Fairway',   speed: 7,  glide: 5, turn: -3, fade: 0, price: 300, color: '#d8b060', desc: 'Bends right and never comes back.' },
+  banana:   { id: 'banana',   name: 'Banana Slice',       type: 'Driver',    speed: 9,  glide: 5, turn: -4, fade: 1, price: 300, color: '#ffe84a', desc: 'Hard right at full power.' },
+  meathook: { id: 'meathook', name: 'Meat Hook',          type: 'Driver',    speed: 10, glide: 3, turn: 0,  fade: 5, price: 300, color: '#c22a2a', desc: 'Hard left. Cuts through a headwind.' },
+  roller:   { id: 'roller',   name: 'Roller Derby',       type: 'Driver',    speed: 8,  glide: 3, turn: -5, fade: 0, price: 350, color: '#3affa0', desc: 'Flips over and rolls under the branches.' },
+  skipper:  { id: 'skipper',  name: 'Skipping Stone',     type: 'Fairway',   speed: 8,  glide: 2, turn: 1,  fade: 4, price: 350, color: '#4ab0d8', desc: 'Flies low. Skips off ground and water.' },
+  cloud:    { id: 'cloud',    name: 'Cloud Nine',         type: 'Putter',    speed: 2,  glide: 9, turn: -2, fade: 0, price: 350, color: '#bfe4ff', mass: 0.14, desc: 'Floats forever. Goes where the wind goes.' },
+  boomer:   { id: 'boomer',   name: 'Boomerang',          type: 'Mid-range', speed: 6,  glide: 5, turn: 1,  fade: 8, price: 400, color: '#ff8a3a', desc: 'Curls left around anything.' },
+  cork:     { id: 'cork',     name: 'Corkscrew',          type: 'Driver',    speed: 10, glide: 4, turn: -7, fade: 5, price: 450, color: '#e03a8a', desc: 'S-curve. Hard right, then hard left.' },
+  ranger:   { id: 'ranger',   name: 'Long Ranger',        type: 'Driver',    speed: 13, glide: 5, turn: -2, fade: 2, price: 450, color: '#ffffff', desc: 'Long and forgiving of a little wind. Useless below full power.' },
+  cannon:   { id: 'cannon',   name: 'Cannonball',         type: 'Driver',    speed: 9,  glide: -2, turn: 0, fade: 0, price: 500, color: '#2a2a30', mass: 0.32, desc: 'No lift, no curve. A fast, heavy line drive.' },
+  warp:     { id: 'warp',     name: 'Warp Drive',         type: 'Driver',    speed: 15, glide: -1, turn: 1, fade: 5, price: 600, color: '#3a2a8a', desc: 'Fastest and longest. No glide and a brutal left hook.' },
 };
 export const STARTER_BAG = ['buster', 'trailmix', 'hookshot', 'tapper'];
 

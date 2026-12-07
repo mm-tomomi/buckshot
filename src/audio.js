@@ -159,6 +159,7 @@ export class Sound {
       case 'call': this.tone(d, 'sawtooth', 300, 420, t, 0.35, 0.25, 0.05); this.tone(d, 'sawtooth', 420, 260, t + 0.35, 0.5, 0.25, 0.02); break;
       case 'bait': this.burst(d, t, 0.2, 0.3, 'bandpass', 800, 400, 2); break;
       case 'basket': [2100, 2900, 3700, 2500, 3300].forEach((f, i) => this.tone(d, 'triangle', f, f * 0.97, t + i * 0.045, 0.5, 0.16, 0.003)); this.burst(d, t, 0.3, 0.3, 'highpass', 5000, 3000); break;
+      case 'squeak': this.tone(d, 'sine', 1700, 2700, t, 0.07, 0.3, 0.005); this.tone(d, 'sine', 2300, 1500, t + 0.09, 0.1, 0.25, 0.005); break;
       case 'click': this.tone(d, 'square', 700, 700, t, 0.03, 0.08); break;
       case 'hoof': this.tone(d, 'sine', 140, 80, t, 0.06, 0.25); this.tone(d, 'sine', 140, 80, t + 0.12, 0.06, 0.2); break;
     }
