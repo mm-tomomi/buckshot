@@ -55,14 +55,17 @@ export class Game {
       p.senseLeft = SENSE_LEVELS[p.senseLvl].uses;
       p.callLeft = TOOLS.call.levels[p.callLvl].uses;
     });
-    // Deer: three to five per player, 100-1000 m out, mostly 400-700 m.
+    // Deer: three to five per player. The circle is cut into one slice per deer so every
+    // direction has some, and near, middle and far distances alternate around it.
     const count = 3 * n + Math.floor(rng() * (2 * n + 1));
     s.deer = [];
+    const a0 = rng() * Math.PI * 2, shift = Math.floor(rng() * 3), bands = [[110, 220], [220, 400], [400, 650]];
     for (let d = 0; d < count; d++) {
       let x = 0, z = 0;
+      const [lo, hi] = bands[(d + shift) % 3];
       for (let tries = 0; tries < 60; tries++) {
-        const dist = rng() < 0.65 ? 280 + rng() * 220 : 80 + rng() * 640;
-        const a = rng() * Math.PI * 2;
+        const dist = lo + rng() * (hi - lo);
+        const a = a0 + ((d + 0.15 + 0.7 * rng()) / count) * Math.PI * 2;
         x = Math.cos(a) * dist; z = Math.sin(a) * dist;
         if (this.world.isLand(x, z, 0.6) && s.deer.every((o) => Math.hypot(o.x - x, o.z - z) > 50)) break;
       }

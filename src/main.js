@@ -400,7 +400,7 @@ function applyState(s) {
     } else app.shown = { yaw: face !== null ? face : app.shown && app.shown.pid === s.turn ? app.shown.yaw : Math.atan2(pl.x, pl.z), pitch: 0.05, crouch: 0, lean: 0, pull: 0, disc: 0, pid: s.turn };
     // The three nearest deer give a short call, placed where they stand.
     s.deer.filter((d) => d.alive).map((d) => [Math.hypot(d.x - pl.x, d.z - pl.z), d]).sort((a, b) => a[0] - b[0]).slice(0, 3)
-      .forEach(([, d], i) => sound.deerCall(d.x, view.world.heightAt(d.x, d.z) + 1.5, d.z, 0.5 + i * 0.4, d.buck));
+      .forEach(([, d], i) => sound.deerCall(d.x, view.world.heightAt(d.x, d.z) + 1.5, d.z, 0.5 + i * 1.9, d.buck));
   }
   controls.enabled = myTurn() && !app.sentThrow;
   if (!controls.enabled && controls.charging) controls.cancel();

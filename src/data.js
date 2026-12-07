@@ -1,8 +1,8 @@
 // Static game data: discs, shop, themes, tree shapes, deer hit zones and scoring.
 // All distances are metres. The design scale is 1 "unit" = 10 m, so the 200 unit
-// course radius is 1400 m.
+// course radius is 1000 m.
 
-export const WORLD_R = 1400;
+export const WORLD_R = 1000;
 export const UNIT = 10;
 export const MAX_THROWS = 20; // safety cap per hole
 export const FINAL_TURNS = 3; // turns everyone else gets after the first hit

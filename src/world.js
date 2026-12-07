@@ -89,7 +89,7 @@ export function generateWorld(seed, themeId) {
   // ---- Disc golf baskets ----
   const brng = mulberry32(seed ^ 0x51ed27);
   world.baskets = [];
-  for (let tries = 0; tries < 4000 && world.baskets.length < 12; tries++) {
+  for (let tries = 0; tries < 4000 && world.baskets.length < 9; tries++) {
     const a = brng() * Math.PI * 2, r = 110 + brng() * (WORLD_R - 260);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (!world.isLand(x, z, 1) || (tries < 2500 && world.trailAt(x, z) > 0.03)) continue;
@@ -101,7 +101,7 @@ export function generateWorld(seed, themeId) {
   // Each runs or flies a fixed loop, so its position at time T is the same on every machine.
   const crng = mulberry32(seed ^ 0x2c1b3a);
   world.critters = [];
-  for (let i = 0; i < 1300; i++) {
+  for (let i = 0; i < 800; i++) {
     const a = crng() * Math.PI * 2, d = Math.sqrt(crng()) * (WORLD_R - 80), x = Math.cos(a) * d, z = Math.sin(a) * d;
     const kr = crng(), k = kr < 0.4 ? 'squirrel' : kr < 0.65 ? 'rabbit' : 'bird';
     const r = k === 'bird' ? 14 + crng() * 22 : k === 'rabbit' ? 4 + crng() * 6 : 2 + crng() * 3.5;

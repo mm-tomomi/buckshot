@@ -118,18 +118,42 @@ export class Sound {
       l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
     } else { l.setPosition(x, y, z); l.setOrientation(fx, fy, fz, 0, 1, 0); }
   }
+  // A doe bleat (long, nasal, rising then falling) or a buck's run of low grunts.
+  // The voice is a sawtooth through two formant filters, placed in 3D.
   deerCall(x, y, z, delay, buck) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const c = this.ctx, t = c.currentTime + delay, pan = c.createPanner();
     pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 45; pan.rolloffFactor = 1.1;
     if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; } else pan.setPosition(x, y, z);
     pan.connect(this.gSfx);
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; f.connect(pan);
-    const base = (buck ? 150 : 310) * (0.9 + Math.random() * 0.2), dur = buck ? 0.2 : 0.3;
-    f.frequency.value = base * 3;
-    const o = this.tone(f, 'sawtooth', base * 1.15, base * 0.82, t, dur, 2.2, 0.03);
-    const l = c.createOscillator(), lg = c.createGain();
-    l.frequency.value = buck ? 28 : 11; lg.gain.value = base * 0.09; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05);
+    const o = c.createOscillator(), g = c.createGain(), k = 0.92 + Math.random() * 0.16;
+    o.type = 'sawtooth'; g.gain.setValueAtTime(0, t); o.connect(g);
+    for (const [f, q, lvl] of buck ? [[420, 3, 1], [1150, 4, 0.5], [2300, 5, 0.2]] : [[900, 4, 1], [1900, 5, 0.6], [2900, 6, 0.3]]) {
+      const bp = c.createBiquadFilter(), lg = c.createGain();
+      bp.type = 'bandpass'; bp.frequency.value = f * k; bp.Q.value = q; lg.gain.value = lvl;
+      g.connect(bp); bp.connect(lg); lg.connect(pan);
+    }
+    let end;
+    if (buck) {
+      const base = 88 * k; let at = t;
+      for (const [len, gap] of [[0.3, 0.16], [0.3, 0.16], [0.34, 0.2], [0.9, 0]]) {
+        o.frequency.setValueAtTime(base * 1.12, at); o.frequency.linearRampToValueAtTime(base * 0.82, at + len);
+        g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(3, at + 0.04); g.gain.setValueAtTime(3, at + len * 0.6); g.gain.linearRampToValueAtTime(0, at + len);
+        at += len + gap;
+      }
+      end = at;
+    } else {
+      const base = 400 * k, dur = 1.5;
+      o.frequency.setValueAtTime(base * 0.82, t); o.frequency.linearRampToValueAtTime(base * 1.1, t + 0.35);
+      o.frequency.setValueAtTime(base * 1.1, t + 0.8); o.frequency.linearRampToValueAtTime(base * 0.78, t + dur);
+      g.gain.linearRampToValueAtTime(2.5, t + 0.12); g.gain.setValueAtTime(2.5, t + 1.0); g.gain.linearRampToValueAtTime(0, t + dur);
+      // the quaver in a bleat
+      const l = c.createOscillator(), lg = c.createGain(), tg = c.createGain();
+      l.frequency.value = 9; lg.gain.value = base * 0.035; tg.gain.value = 0.6;
+      l.connect(lg); lg.connect(o.frequency); l.connect(tg); tg.connect(g.gain); l.start(t); l.stop(t + dur + 0.05);
+      end = t + dur;
+    }
+    o.start(t); o.stop(end + 0.05);
   }
 
   // ---- Effects ----
