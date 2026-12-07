@@ -8,8 +8,8 @@ export const MAX_THROWS = 20; // safety cap per hole
 export const FINAL_TURNS = 3; // turns everyone else gets after the first hit
 export const WATER_PENALTY = 2;
 export const BASKET_POINTS = 150; // bailout: far less than any deer
-// Random left/right tilt added to a throw. Putters have none, drivers the most.
-export function discSway(d) { return Math.min(1, Math.max(0, (d.speed - 3) / 9)) * 0.3; }
+// How far the aim wanders left and right during the windup. Putters have none, drivers the most.
+export function discSway(d) { return Math.min(1, Math.max(0, (d.speed - 3) / 9)) * 0.5; }
 export const PLAYER_COLORS = ['#ff7a1a', '#3aa0ff', '#e84a8a', '#9be03a', '#b57aff', '#ffd23a'];
 
 // Flight numbers follow disc golf convention: speed, glide, turn (negative = drifts
@@ -38,8 +38,8 @@ export const SENSE_LEVELS = [
   { range: 420, uses: 3, price: 800 },
 ];
 export const TOOLS = {
-  call: { name: 'Deer Call', key: 'Q', range: 300, levels: [{ uses: 0, price: 0 }, { uses: 1, price: 200 }, { uses: 2, price: 450 }], desc: 'Deer within 300 m move toward you after the round.' },
-  bait: { name: 'Deer Bait', key: 'E', range: 450, levels: [{ uses: 0, price: 0 }, { uses: 1, price: 250 }, { uses: 2, price: 500 }], desc: 'Deer within 450 m come to the bait after the round.' },
+  call: { name: 'Deer Call', key: 'Q', range: 120, levels: [{ uses: 0, price: 0 }, { uses: 1, price: 200 }, { uses: 2, price: 450 }], desc: 'Deer within 120 m move toward you after the round.' },
+  bait: { name: 'Deer Bait', key: 'E', range: 60, price: 60, max: 5, desc: 'Single use. Deer within 60 m come to it after the round.' },
 };
 
 // Course themes. canopy lists three leaf colours per tree type (one per variant).

@@ -6,7 +6,7 @@ import { Game } from './game.js';
 import { HostNet, ClientNet, makeCode } from './net.js';
 import { generateWorld } from './world.js';
 import { store, newProfile, loadout, shopItems, buy, loadPrefs, savePrefs } from './profile.js';
-import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS, WORLD_R, BASKET_POINTS } from './data.js';
+import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS, WORLD_R, BASKET_POINTS, discSway } from './data.js';
 import { angDiff, escapeHtml as esc, lerp, clamp } from './util.js';
 import { discArtUrl, ICONS } from './art.js';
 import { Jukebox, parseYouTube } from './music.js';
@@ -33,6 +33,7 @@ const controls = new Controls($('#gl'), prefs, {
   },
   onPower: (p, on, ang = 0) => { const el = $('#power'); el.style.display = on ? 'block' : 'none'; el.style.transform = `rotate(${ang * 28}deg)`; $('#powerFill').style.height = Math.round(p * 100) + '%'; },
   onDisc: () => { sound.sfx('click'); drawDisc(); },
+  sway: () => { const me = meP(); return me ? discSway(DISCS[me.bag[Math.min(controls.aim.disc, me.bag.length - 1)]]) : 0; },
   onSense: () => { const me = meP(); if (me && me.senseLeft > 0) send({ t: 'sense' });  },
   onTool: (kind) => { const me = meP(); if (me && me[kind + 'Left'] > 0) send({ t: 'tool', kind });  },
   onScores: () => {},
@@ -98,7 +99,7 @@ function showHelp() {
       <tr><td>Deer</td><td>Move after each round: into the wind, away from near misses, toward calls and bait.</td></tr>
       <tr><td>Penalty</td><td>Water or stuck in a tree: +2 throws.</td></tr>
       <tr><td>Baskets</td><td>Land in a basket to finish the hole for ${BASKET_POINTS} points. Flags mark them.</td></tr>
-      <tr><td>Sway</td><td>Faster discs tilt left or right at random. Putters never do.</td></tr>
+      <tr><td>Sway</td><td>The power bar shakes during the windup. Drivers shake most, putters not at all.</td></tr>
       <tr><td>First hit</td><td>3 rounds remain for everyone else.</td></tr>
       <tr><td>Tracks</td><td>Hoof prints show where deer moved. They fade after 5 rounds.</td></tr>
       <tr><td>Calls</td><td>The nearest deer call at the start of each turn. Listen for direction and distance.</td></tr>
@@ -141,7 +142,7 @@ function showShop() {
   screen(`<div class="row between"><h2>Shop</h2><div><span class="pts">${profile.points}</span> pts</div></div>
     <h3>Discs &middot; speed / glide / turn / fade</h3>
     <div class="shopgrid">${discs.map((d) => { const own = profile.discs.includes(d.id); return `<div class="dcard ${own ? 'owned' : ''}"><img src="${discArtUrl(d, 192)}" alt=""><div class="nm">${esc(d.name)}</div><div class="sub" style="min-height:0">${d.type}</div><span class="fn"><b>${d.speed}</b><b>${d.glide}</b><b>${d.turn}</b><b>${d.fade}</b></span><div class="sub">${esc(d.desc)}</div>${own ? '<span class="pts">In bag</span>' : `<button class="small" data-buy="disc:${d.id}" ${profile.points < d.price ? 'disabled' : ''}>${d.price} pts</button>`}</div>`; }).join('')}</div>
-    ${groups.map((g) => `<h3>${g}</h3><div class="list">${items.filter((i) => i.group === g).map((i) => `<div class="item"><div style="width:34px;height:34px;flex:none">${ICONS[i.key] || ''}</div><div class="grow"><b>${esc(i.title)}</b><div class="sub">${esc(i.desc)}${i.now ? ' ' + esc(i.now) + '.' : ''}</div></div>${i.owned ? '<span class="sub">Owned</span>' : `<button class="small" data-buy="${i.key}" ${profile.points < i.price ? 'disabled' : ''}>${i.price} pts</button>`}</div>`).join('')}</div>`).join('')}
+    ${groups.map((g) => `<h3>${g}</h3><div class="list">${items.filter((i) => i.group === g).map((i) => `<div class="item"><div style="width:34px;height:34px;flex:none">${ICONS[i.key] || ''}</div><div class="grow"><b>${esc(i.title)}</b><div class="sub">${esc(i.desc)}${i.now ? ' ' + esc(i.now) + '.' : ''}</div></div>${i.owned ? `<span class="sub">${i.ownedText || 'Owned'}</span>` : `<button class="small" data-buy="${i.key}" ${profile.points < i.price ? 'disabled' : ''}>${i.price} pts</button>`}</div>`).join('')}</div>`).join('')}
     <div class="row" style="margin-top:16px"><button id="back">Back</button></div>`);
   document.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', async () => { if (buy(profile, b.dataset.buy)) { sound.sfx('ding'); await store.save(profile); showShop(); } }));
   on('#back', showMenu);
@@ -170,7 +171,7 @@ function startHosting(tries) {
       if (m.t === 'join') {
         if (app.lobby.started || app.lobby.players.length >= 6) { app.net.send(id, { t: 'reject', why: app.lobby.started ? 'Game already started.' : 'Game is full.' }); return; }
         const lo = m.lo || {};
-        app.lobby.players.push({ id, name: String(lo.name || 'Hunter').slice(0, 16), bag: Array.isArray(lo.bag) ? lo.bag.filter((d) => DISCS[d]).slice(0, 12) : [], senseLvl: lo.senseLvl | 0, callLvl: lo.callLvl | 0, baitLvl: lo.baitLvl | 0, cpu: false });
+        app.lobby.players.push({ id, name: String(lo.name || 'Hunter').slice(0, 16), bag: Array.isArray(lo.bag) ? lo.bag.filter((d) => DISCS[d]).slice(0, 12) : [], senseLvl: lo.senseLvl | 0, callLvl: lo.callLvl | 0, baits: lo.baits | 0, cpu: false });
         pushLobby();
       } else if (app.game) app.game.action(id, { ...m, host: false });
     },
@@ -185,7 +186,7 @@ function addCpu() {
   const names = ['Bucky', 'Doe-reen', 'Sir Antlers', 'Camo Carl', 'Venison Val', 'Elmer'];
   const used = app.lobby.players.map((p) => p.name);
   const name = names.find((n) => !used.includes(n)) || 'CPU';
-  app.lobby.players.push({ id: 'cpu' + ++app.cpuN, name, cpu: true, bag: [], senseLvl: 0, callLvl: 0, baitLvl: 0 });
+  app.lobby.players.push({ id: 'cpu' + ++app.cpuN, name, cpu: true, bag: [], senseLvl: 0, callLvl: 0, baits: 0 });
 }
 function pushLobby() {
   app.lobby.players.forEach((p, i) => (p.color = PLAYER_COLORS[i]));
@@ -305,6 +306,7 @@ function handle(m) {
       const pl = P(m.pid), who = m.pid === app.myId ? 'You' : esc(pl.name);
       sound.sfx(m.kind);
       if (m.pid !== app.myId) toast(`${who}: deer ${m.kind}`);
+      else if (m.kind === 'bait') { profile.baits = Math.max(0, (profile.baits | 0) - 1); store.save(profile); }
       break;
     }
     case 'cycle': {
@@ -486,7 +488,7 @@ function drawHud() {
   if (me) {
     const sn = SENSE_LEVELS[me.senseLvl];
     const tile = (icon, key, n, sub) => `<div class="ab ${n ? '' : 'off'}"><div class="ic">${ICONS[icon]}</div><span class="cnt">${n}</span><kbd>${key}</kbd><span class="lb">${sub}</span></div>`;
-    $('#abilities').innerHTML = tile('sense', 'SPACE', me.senseLeft, sn.range + ' m') + (me.callLvl ? tile('call', 'Q', me.callLeft, TOOLS.call.range + ' m') : '') + (me.baitLvl ? tile('bait', 'E', me.baitLeft, TOOLS.bait.range + ' m') : '');
+    $('#abilities').innerHTML = tile('sense', 'SPACE', me.senseLeft, sn.range + ' m') + (me.callLvl ? tile('call', 'Q', me.callLeft, TOOLS.call.range + ' m') : '') + (me.baitLeft ? tile('bait', 'E', me.baitLeft, TOOLS.bait.range + ' m') : '');
   }
   drawDisc();
   updateGrab();
@@ -645,6 +647,7 @@ function frame(now) {
     view.camera.lookAt(0, h + 6, 0);
     view.hand.visible = false;
   }
+  controls.tick();
   { const c = view.camera, r = c.rotation, cp = Math.cos(r.x); sound.listen(c.position.x, c.position.y, c.position.z, -Math.sin(r.y) * cp, Math.sin(r.x), -Math.cos(r.y) * cp); }
   view.update(dt);
 }

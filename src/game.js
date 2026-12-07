@@ -3,7 +3,7 @@
 import { generateWorld } from './world.js';
 import { simulateThrow, makeThrow, SAMPLE_DT } from './sim.js';
 import { chooseCpuThrow } from './ai.js';
-import { DISCS, SENSE_LEVELS, TOOLS, ZONES, BONUS, throwPoints, WORLD_R, MAX_THROWS, FINAL_TURNS, WATER_PENALTY, STARTER_BAG, BASKET_POINTS, discSway } from './data.js';
+import { DISCS, SENSE_LEVELS, TOOLS, ZONES, BONUS, throwPoints, WORLD_R, MAX_THROWS, FINAL_TURNS, WATER_PENALTY, STARTER_BAG, BASKET_POINTS } from './data.js';
 import { mulberry32, hashInt, clamp, gauss } from './util.js';
 
 export class Game {
@@ -22,9 +22,9 @@ export class Game {
         id: p.id, name: p.name, color: p.color, cpu: !!p.cpu,
         bag: (p.bag && p.bag.length ? p.bag : STARTER_BAG).filter((id) => DISCS[id]),
         senseLvl: clamp(p.senseLvl | 0, 0, SENSE_LEVELS.length - 1),
-        callLvl: clamp(p.callLvl | 0, 0, 2), baitLvl: clamp(p.baitLvl | 0, 0, 2),
+        callLvl: clamp(p.callLvl | 0, 0, 2),
         total: 0, holes: [], x: 0, z: 0, throws: 0, done: false, hit: null, basket: null, finalTurns: null,
-        senseLeft: 0, callLeft: 0, baitLeft: 0,
+        senseLeft: 0, callLeft: 0, baitLeft: clamp(p.baits | 0, 0, TOOLS.bait.max), // bait is used up, not refilled each hole
       })),
     };
   }
@@ -40,9 +40,9 @@ export class Game {
     const ids = s.players.map((p) => p.id);
     if (i === 0) s.order = ids;
     else {
-      // Last place throws first.
+      // The leader throws first.
       const prev = s.order.slice();
-      s.order = ids.sort((a, b) => this.player(a).total - this.player(b).total || prev.indexOf(a) - prev.indexOf(b));
+      s.order = ids.sort((a, b) => this.player(b).total - this.player(a).total || prev.indexOf(a) - prev.indexOf(b));
     }
     const n = s.players.length;
     s.players.forEach((p, k) => {
@@ -51,7 +51,6 @@ export class Game {
       p.throws = 0; p.done = false; p.hit = null; p.basket = null; p.finalTurns = null;
       p.senseLeft = SENSE_LEVELS[p.senseLvl].uses;
       p.callLeft = TOOLS.call.levels[p.callLvl].uses;
-      p.baitLeft = TOOLS.bait.levels[p.baitLvl].uses;
     });
     // Deer: three to five per player, 100-1000 m out, mostly 400-700 m.
     const count = 3 * n + Math.floor(rng() * (2 * n + 1));
@@ -124,7 +123,6 @@ export class Game {
     const di = clamp(num(a.disc, 0) | 0, 0, p.bag.length - 1);
     const disc = DISCS[p.bag[di]];
     const alive = s.deer.filter((d) => d.alive);
-    aim.bank = clamp(aim.bank + (this.rng() * 2 - 1) * discSway(disc), -1, 1);
     const th = makeThrow(this.world, p, aim, disc, s.wind, (this.rng() * 2 ** 31) | 0);
     const r = simulateThrow(this.world, alive, th);
 

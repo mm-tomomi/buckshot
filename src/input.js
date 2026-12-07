@@ -42,12 +42,24 @@ export class Controls {
   setActive(on) { this.active = on; if (!on && this.locked) document.exitPointerLock(); }
   cancel() { this.charging = false; this.aim.pull = 0; this.cb.onPower && this.cb.onPower(0, false); }
 
+  // The aim wanders left and right while winding up. How much depends on the disc (cb.sway).
+  sway(now) {
+    const amp = this.cb.sway ? this.cb.sway() : 0, t = (now - this.t0) / 1000, p = this.ph;
+    return amp * (0.55 * Math.sin(t * 5.3 + p[0]) + 0.3 * Math.sin(t * 11.7 + p[1]) + 0.15 * Math.sin(t * 23 + p[2]));
+  }
+  // Called every frame so the power bar keeps moving while the mouse is still.
+  tick() {
+    if (!this.charging) return;
+    this.cb.onPower && this.cb.onPower(clamp(this.maxPull / PULL_MAX, 0, 1), true, clamp(this.ang + this.sway(performance.now()), -1, 1));
+  }
+
   down(e) {
     if (!this.active) return;
     if (!this.locked) return; // first click just grabs the mouse
     if (!this.enabled) return;
     if (e.button === 0 && !this.stance) {
       this.charging = true; this.pull = 0; this.side = 0; this.maxPull = 0; this.sideAtMax = 0; this.hist = [];
+      this.t0 = performance.now(); this.ph = [Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28]; this.ang = 0;
     } else if (e.button === 2 && !this.charging) this.stance = true;
   }
   up(e) {
@@ -67,7 +79,8 @@ export class Controls {
       // Live stroke angle for the HUD: while pulling it mirrors the pull line, while flicking it is the flick line.
       const fwd = this.pull < this.maxPull - 12;
       const ang = fwd ? Math.atan2(this.side - this.sideAtMax, this.maxPull - this.pull) : Math.atan2(-this.side, Math.max(this.pull, 20));
-      this.cb.onPower && this.cb.onPower(clamp(this.maxPull / PULL_MAX, 0, 1), true, clamp(ang / 0.5, -1, 1));
+      this.ang = clamp(ang / 0.5, -1, 1);
+      this.tick();
       if (this.maxPull > 30 && this.pull <= 0) this.release(now);
       return;
     }
@@ -90,7 +103,7 @@ export class Controls {
     const power = pullF * (0.6 + 0.4 * flick);
     // Curve from the angle of the forward stroke: bottom-left to top-right banks right.
     const angFlick = Math.atan2(this.side - this.sideAtMax, this.maxPull);
-    const bank = clamp(angFlick / 0.5, -1, 1);
+    const bank = clamp(angFlick / 0.5 + this.sway(now), -1, 1);
     const a = this.aim;
     const out = { yaw: a.yaw, pitch: a.pitch, power, bank, crouch: a.crouch, lean: a.lean, disc: a.disc };
     this.charging = false; a.pull = 0;

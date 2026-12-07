@@ -19,15 +19,17 @@ export function newProfile(name) {
   return {
     id: 'u' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36),
     name: name.trim().slice(0, 16) || 'Hunter', color: 0, points: 0,
-    discs: STARTER_BAG.slice(), senseLvl: 0, callLvl: 0, baitLvl: 0,
+    discs: STARTER_BAG.slice(), senseLvl: 0, callLvl: 0, baits: 0,
     stats: { games: 0, wins: 0, deer: 0, fatal: 0, best: 0 },
   };
 }
 
 // What the host needs to know about a player joining a game.
 export function loadout(p) {
-  return { name: p.name, color: p.color, bag: p.discs.filter((id) => DISCS[id]), senseLvl: p.senseLvl, callLvl: p.callLvl, baitLvl: p.baitLvl };
+  return { name: p.name, color: p.color, bag: p.discs.filter((id) => DISCS[id]), senseLvl: p.senseLvl, callLvl: p.callLvl, baits: baitCount(p) };
 }
+
+export function baitCount(p) { return Math.min(TOOLS.bait.max, Math.max(0, p.baits | 0)); }
 
 // Shop catalogue for a profile: [{ key, title, desc, price, owned, max }]
 export function shopItems(p) {
@@ -38,9 +40,11 @@ export function shopItems(p) {
   }
   const sn = SENSE_LEVELS[p.senseLvl + 1];
   items.push({ key: 'sense', group: 'Skills', title: `Deer Sense level ${p.senseLvl + 2}`, desc: sn ? `Range ${sn.range} m, ${sn.uses} use${sn.uses > 1 ? 's' : ''} per hole.` : 'Max level.', price: sn ? sn.price : 0, owned: !sn, now: `Now: ${SENSE_LEVELS[p.senseLvl].range} m, ${SENSE_LEVELS[p.senseLvl].uses} per hole` });
-  for (const k of ['call', 'bait']) {
-    const t = TOOLS[k], lvl = p[k + 'Lvl'], nx = t.levels[lvl + 1];
-    items.push({ key: k, group: 'Tools', title: nx ? `${t.name}: ${nx.uses} per hole` : t.name, desc: t.desc + ` Key: ${t.key}.`, price: nx ? nx.price : 0, owned: !nx, now: lvl ? `Now: ${t.levels[lvl].uses} per hole` : 'Not owned' });
+  {
+    const t = TOOLS.call, lvl = p.callLvl, nx = t.levels[lvl + 1];
+    items.push({ key: 'call', group: 'Tools', title: nx ? `${t.name}: ${nx.uses} per hole` : t.name, desc: t.desc + ` Key: ${t.key}.`, price: nx ? nx.price : 0, owned: !nx, now: lvl ? `Now: ${t.levels[lvl].uses} per hole` : 'Not owned' });
+    const b = TOOLS.bait, n = baitCount(p);
+    items.push({ key: 'bait', group: 'Tools', title: b.name, desc: b.desc + ` Key: ${b.key}.`, price: b.price, owned: n >= b.max, ownedText: 'Full', now: `Carrying ${n} of ${b.max}` });
   }
   return items;
 }
@@ -50,7 +54,8 @@ export function buy(p, key) {
   p.points -= it.price;
   if (key.startsWith('disc:')) p.discs.push(key.slice(5));
   else if (key === 'sense') p.senseLvl++;
-  else p[key + 'Lvl']++;
+  else if (key === 'bait') p.baits = baitCount(p) + 1;
+  else p.callLvl++;
   return true;
 }
 
