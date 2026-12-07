@@ -116,8 +116,9 @@ export class View {
     this.worldGroup = null; this.chunks = []; this.world = null;
     this.deer = new Map(); this.hunters = new Map(); this.baits = [];
     this.dyn = new THREE.Group(); this.scene.add(this.dyn);
+    this.wind = { x: 1.5, z: 0.8 };
     this.tracks = []; this.trackTex = tex(trackTexture());
-    this.trackGeo = new THREE.PlaneGeometry(0.5, 0.62).rotateX(-Math.PI / 2);
+    this.trackGeo = new THREE.PlaneGeometry(0.9, 1.1).rotateX(-Math.PI / 2);
 
     // The disc in flight, its trail, and the one held in your hand.
     this.tex = { ground: tex(groundTexture(), true), atlas: tex(treeAtlas()), rock: tex(rockTexture(), true), water: tex(waterTexture(), true) };
@@ -224,13 +225,14 @@ export class View {
     sky.renderOrder = -2; g.add(sky);
     const sunM = new THREE.Mesh(new THREE.IcosahedronGeometry(170, 1), new THREE.MeshBasicMaterial({ color: th.sun, fog: false }));
     sunM.position.copy(this.sun.position).normalize().multiplyScalar(3900); g.add(sunM);
-    this.clouds = new THREE.Group(); g.add(this.clouds);
+    this.clouds = [];
     const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.85 });
     for (let i = 0; i < 16; i++) {
       const a = i * 2.4, rad = 600 + ((i * 577) % 2300), cx = Math.cos(a) * rad, cz = Math.sin(a) * rad, cy = 520 + ((i * 131) % 260);
+      const cl = new THREE.Group(); cl.position.set(cx, cy, cz); g.add(cl); this.clouds.push(cl);
       for (let k = 0; k < 4; k++) {
         const m = new THREE.Mesh(new THREE.IcosahedronGeometry(60 + ((i * 7 + k * 31) % 60), 0), cm);
-        m.position.set(cx + k * 85 - 120, cy + ((k * 37) % 30), cz + ((k * 53) % 60)); m.scale.y = 0.45; this.clouds.add(m);
+        m.position.set(k * 85 - 120, (k * 37) % 30, (k * 53) % 60); m.scale.y = 0.45; cl.add(m);
       }
     }
 
@@ -263,6 +265,21 @@ export class View {
       g.add(cg);
       this.chunks.push({ g: cg, x: -WORLD_R + (b.cx + 0.5) * CHUNK, z: -WORLD_R + (b.cz + 0.5) * CHUNK });
     }
+    // Disc golf baskets, each with a tall flag so it can be found.
+    const steel = new THREE.MeshLambertMaterial({ color: 0xb8bcc2, flatShading: true }), band = new THREE.MeshLambertMaterial({ color: 0xffd23a, flatShading: true });
+    const chain = new THREE.MeshBasicMaterial({ color: 0xdfe3e8, wireframe: true }), flagM = new THREE.MeshLambertMaterial({ color: 0xff5a1f, side: THREE.DoubleSide });
+    for (const b of world.baskets || []) {
+      const bg = new THREE.Group(); bg.position.set(b.x, b.y, b.z);
+      const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; bg.add(m); return m; };
+      add(new THREE.CylinderGeometry(0.05, 0.05, 6, 6), steel, 3);
+      add(new THREE.CylinderGeometry(0.72, 0.55, 0.28, 12, 1, true), steel, 0.62).material.side = THREE.DoubleSide;
+      add(new THREE.CylinderGeometry(0.55, 0.55, 0.04, 12), steel, 0.5);
+      add(new THREE.CylinderGeometry(0.72, 0.72, 0.16, 12, 1, true), band, 1.62).material.side = THREE.DoubleSide;
+      add(new THREE.CylinderGeometry(0.66, 0.12, 0.9, 10, 3, true), chain, 1.1);
+      const fl = add(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1.6, -0.45, 0, 0, -0.9, 0], 3)), flagM, 6);
+      fl.geometry.computeVertexNormals();
+      g.add(bg);
+    }
     // Rocks
     if (world.rockCount) {
       const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: th.rock, flatShading: true, map: this.tex.rock }), world.rockCount);
@@ -279,6 +296,7 @@ export class View {
   // ---------- Game objects ----------
   setState(state, povId) {
     const w = this.world; if (!w) return;
+    this.wind.x = Math.cos(state.wind.dir) * state.wind.speed; this.wind.z = Math.sin(state.wind.dir) * state.wind.speed;
     for (const d of state.deer) {
       let o = this.deer.get(d.id);
       if (!o) { o = makeDeer(d.buck); this.deer.set(d.id, o); this.dyn.add(o.root); o.mode = 'idle'; this.placeDeer(o, d); }
@@ -319,20 +337,20 @@ export class View {
       this.puff(o.root.position.clone().setY(o.root.position.y + 1.5), 0xb07a45, 14, 6);
     } else { o.mode = 'hop'; o.hop = 0; }
   }
-  // Hoof prints along each deer's path. They fade a step every round and are gone after three.
+  // Hoof prints along each deer's path. They fade a step every round and are gone after five.
   addTracks(moves) {
     const w = this.world, pts = [];
     for (const mv of moves) {
       const dx = mv.tx - mv.fx, dz = mv.tz - mv.fz, len = Math.hypot(dx, dz); if (len < 3) continue;
-      const ux = dx / len, uz = dz / len, n = Math.min(240, Math.floor(len / 2.2)), yaw = Math.atan2(-ux, -uz);
+      const ux = dx / len, uz = dz / len, n = Math.min(300, Math.floor(len / 1.7)), yaw = Math.atan2(-ux, -uz);
       for (let i = 1; i <= n; i++) {
-        const side = i % 2 ? 0.3 : -0.3, d = i * 2.2;
+        const side = i % 2 ? 0.4 : -0.4, d = i * 1.7;
         const x = mv.fx + ux * d - uz * side, z = mv.fz + uz * d + ux * side, h = w.heightAt(x, z);
         if (h > w.waterLevel + 0.05) pts.push(x, h, z, yaw, d / len);
       }
     }
     for (const t of this.tracks) t.age++;
-    while (this.tracks.length && this.tracks[0].age > 2) { const t = this.tracks.shift(); this.dyn.remove(t.im); t.im.material.dispose(); t.im.dispose(); }
+    while (this.tracks.length && this.tracks[0].age > 4) { const t = this.tracks.shift(); this.dyn.remove(t.im); t.im.material.dispose(); t.im.dispose(); }
     if (!pts.length) return;
     const mat = new THREE.MeshBasicMaterial({ map: this.trackTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const im = new THREE.InstancedMesh(this.trackGeo, mat, pts.length / 5);
@@ -417,9 +435,13 @@ export class View {
       pt.m.rotation.x += dt * 8; pt.m.rotation.y += dt * 6;
       if (pt.life <= 0) pt.m.visible = false;
     }
-    for (const t of this.tracks) { const m = t.im.material, to = [0.85, 0.5, 0.22][t.age] || 0; m.opacity += (to - m.opacity) * Math.min(1, dt * 0.9); }
+    for (const t of this.tracks) { const m = t.im.material, to = [1, 0.85, 0.65, 0.45, 0.25][t.age] || 0; m.opacity += (to - m.opacity) * Math.min(1, dt * 0.9); }
     this.tex.water.offset.x = this.time * 0.004; this.tex.water.offset.y = this.time * 0.0025;
-    if (this.clouds) this.clouds.rotation.y = this.time * 0.003;
+    // Clouds drift downwind and wrap round to the far side.
+    if (this.clouds) for (const c of this.clouds) {
+      c.position.x += this.wind.x * dt * 6; c.position.z += this.wind.z * dt * 6;
+      if (c.position.x * c.position.x + c.position.z * c.position.z > 3000 * 3000) { c.position.x *= -0.97; c.position.z *= -0.97; }
+    }
     this.renderer.render(this.scene, this.camera);
     this.drawSense(dt);
   }

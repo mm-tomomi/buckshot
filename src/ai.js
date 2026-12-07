@@ -29,7 +29,7 @@ export function chooseCpuThrow(world, state, player, rng) {
     }
   } else {
     const disc = dist > 60 ? far : dist > 28 ? (mid >= 0 ? mid : far) : slow;
-    const vmaxish = 20 + bag[disc].speed * 2.1;
+    const vmaxish = 22 + bag[disc].speed * 2.9;
     const need = Math.min(1, Math.max(0.25, (dist / (vmaxish * 2.6))));
     for (let i = 0; i < 48; i++) {
       cands.push({

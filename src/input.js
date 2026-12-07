@@ -6,7 +6,7 @@
 //  - Hold right button: left/right leans, down crouches. Releasing locks the stance in.
 import { clamp } from './util.js';
 
-const PULL_MAX = 320, FLICK_REF = 2.6; // px, px per ms
+const PULL_MAX = 240, FLICK_REF = 1.2; // px, px per ms
 
 export class Controls {
   constructor(canvas, prefs, cb) {
@@ -87,7 +87,7 @@ export class Controls {
     const dtm = Math.max(8, now - ref[0]);
     const v = (ref[1] - this.pull) / dtm;
     const flick = clamp(v / FLICK_REF, 0.12, 1), pullF = clamp(this.maxPull / PULL_MAX, 0, 1);
-    const power = pullF * (0.45 + 0.55 * flick);
+    const power = pullF * (0.6 + 0.4 * flick);
     // Curve from the angle of the forward stroke: bottom-left to top-right banks right.
     const angFlick = Math.atan2(this.side - this.sideAtMax, this.maxPull);
     const bank = clamp(angFlick / 0.5, -1, 1);

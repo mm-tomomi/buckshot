@@ -3,7 +3,7 @@
 import { generateWorld } from './world.js';
 import { simulateThrow, makeThrow, SAMPLE_DT } from './sim.js';
 import { chooseCpuThrow } from './ai.js';
-import { DISCS, SENSE_LEVELS, TOOLS, ZONES, BONUS, throwPoints, WORLD_R, MAX_THROWS, FINAL_TURNS, WATER_PENALTY, STARTER_BAG } from './data.js';
+import { DISCS, SENSE_LEVELS, TOOLS, ZONES, BONUS, throwPoints, WORLD_R, MAX_THROWS, FINAL_TURNS, WATER_PENALTY, STARTER_BAG, BASKET_POINTS, discSway } from './data.js';
 import { mulberry32, hashInt, clamp, gauss } from './util.js';
 
 export class Game {
@@ -23,7 +23,7 @@ export class Game {
         bag: (p.bag && p.bag.length ? p.bag : STARTER_BAG).filter((id) => DISCS[id]),
         senseLvl: clamp(p.senseLvl | 0, 0, SENSE_LEVELS.length - 1),
         callLvl: clamp(p.callLvl | 0, 0, 2), baitLvl: clamp(p.baitLvl | 0, 0, 2),
-        total: 0, holes: [], x: 0, z: 0, throws: 0, done: false, hit: null, finalTurns: null,
+        total: 0, holes: [], x: 0, z: 0, throws: 0, done: false, hit: null, basket: null, finalTurns: null,
         senseLeft: 0, callLeft: 0, baitLeft: 0,
       })),
     };
@@ -48,7 +48,7 @@ export class Game {
     s.players.forEach((p, k) => {
       const a = (k / n) * Math.PI * 2;
       p.x = Math.cos(a) * 3; p.z = Math.sin(a) * 3;
-      p.throws = 0; p.done = false; p.hit = null; p.finalTurns = null;
+      p.throws = 0; p.done = false; p.hit = null; p.basket = null; p.finalTurns = null;
       p.senseLeft = SENSE_LEVELS[p.senseLvl].uses;
       p.callLeft = TOOLS.call.levels[p.callLvl].uses;
       p.baitLeft = TOOLS.bait.levels[p.baitLvl].uses;
@@ -59,7 +59,7 @@ export class Game {
     for (let d = 0; d < count; d++) {
       let x = 0, z = 0;
       for (let tries = 0; tries < 60; tries++) {
-        const dist = rng() < 0.65 ? 400 + rng() * 300 : 100 + rng() * 900;
+        const dist = rng() < 0.65 ? 280 + rng() * 220 : 80 + rng() * 640;
         const a = rng() * Math.PI * 2;
         x = Math.cos(a) * dist; z = Math.sin(a) * dist;
         if (this.world.isLand(x, z, 0.6) && s.deer.every((o) => Math.hypot(o.x - x, o.z - z) > 50)) break;
@@ -124,6 +124,7 @@ export class Game {
     const di = clamp(num(a.disc, 0) | 0, 0, p.bag.length - 1);
     const disc = DISCS[p.bag[di]];
     const alive = s.deer.filter((d) => d.alive);
+    aim.bank = clamp(aim.bank + (this.rng() * 2 - 1) * discSway(disc), -1, 1);
     const th = makeThrow(this.world, p, aim, disc, s.wind, (this.rng() * 2 ** 31) | 0);
     const r = simulateThrow(this.world, alive, th);
 
@@ -161,6 +162,9 @@ export class Game {
         s.firstHit = p.id;
         for (const o of s.players) if (!o.done) o.finalTurns = FINAL_TURNS;
       }
+    } else if (r.outcome === 'basket') {
+      p.basket = { points: BASKET_POINTS, throws: p.throws };
+      p.total += BASKET_POINTS; p.done = true; res.points = BASKET_POINTS;
     } else {
       if (p.finalTurns !== null) { p.finalTurns--; if (p.finalTurns <= 0) p.done = true; }
       if (p.throws >= MAX_THROWS) p.done = true;
@@ -219,7 +223,7 @@ export class Game {
           tx = d.x + Math.cos(a) * r; tz = d.z + Math.sin(a) * r;
         }
         if (ok(tx, tz)) break;
-        if (tries === 15) { const l = w.nearestLand(clamp(tx, -1800, 1800) * 0.7, clamp(tz, -1800, 1800) * 0.7); tx = l.x; tz = l.z; }
+        if (tries === 15) { const l = w.nearestLand(clamp(tx, -WORLD_R, WORLD_R) * 0.6, clamp(tz, -WORLD_R, WORLD_R) * 0.6); tx = l.x; tz = l.z; }
       }
       d.yaw = Math.atan2(-(tz - d.z), tx - d.x);
       d.x = tx; d.z = tz; d.scared = null; d.wounded = false;
@@ -239,7 +243,7 @@ export class Game {
 
   endHole() {
     const s = this.s;
-    for (const p of s.players) p.holes[s.hole] = p.hit ? p.hit.points : 0;
+    for (const p of s.players) p.holes[s.hole] = p.hit ? p.hit.points : p.basket ? p.basket.points : 0;
     s.turn = null;
     const last = s.hole + 1 >= s.settings.holes;
     s.phase = last ? 'gameEnd' : 'holeEnd';

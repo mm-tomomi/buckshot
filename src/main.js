@@ -6,7 +6,7 @@ import { Game } from './game.js';
 import { HostNet, ClientNet, makeCode } from './net.js';
 import { generateWorld } from './world.js';
 import { store, newProfile, loadout, shopItems, buy, loadPrefs, savePrefs } from './profile.js';
-import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS } from './data.js';
+import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS, WORLD_R, BASKET_POINTS } from './data.js';
 import { angDiff, escapeHtml as esc, lerp, clamp } from './util.js';
 import { discArtUrl, ICONS } from './art.js';
 import { Jukebox, parseYouTube } from './music.js';
@@ -46,13 +46,13 @@ const P = (id) => app.state && app.state.players.find((p) => p.id === id);
 const myTurn = () => !!app.state && app.state.phase === 'turn' && app.state.turn === app.myId && !view.fl;
 
 // ---------------------------------------------------------------- screens
-function screen(html) { $('#screen').innerHTML = html ? `<div class="card">${html}</div>` : ''; }
+function screen(html, cls = '') { $('#screen').innerHTML = html ? `<div class="card ${cls}">${html}</div>` : ''; }
 function on(sel, fn, ev = 'click') { const el = $(sel); if (el) el.addEventListener(ev, fn); }
 
 async function showProfiles() {
   const list = await store.list();
   screen(`
-    <h1>${ICONS.deer}BuckShot</h1>
+    <div class="logo"><div class="badge">${ICONS.deer}</div><div class="word">BUCK<b>SHOT</b></div></div>
     <h3>Profile</h3>
     <div class="list">${list.map((p) => `<div class="item"><b class="grow">${esc(p.name)}</b><span class="sub"><span class="pts">${p.points}</span> pts</span><button class="small" data-id="${p.id}">Play</button></div>`).join('')}</div>
     <h3>New profile</h3>
@@ -68,14 +68,14 @@ function afterProfile() {
 
 function showMenu() {
   screen(`
-    <h1>${ICONS.deer}BuckShot</h1><div class="tag"><b>${esc(profile.name)}</b> &middot; <span class="pts">${profile.points}</span> pts</div>
-    <div class="col">
-      <button id="m-solo">Single player</button>
-      <button id="m-host">Host online</button>
-      <button id="m-join">Join online</button>
-      <div class="row"><button class="ghost grow" id="m-shop">Shop</button><button class="ghost grow" id="m-set">Settings</button><button class="ghost grow" id="m-help">How to play</button></div>
-      <button class="ghost small" id="m-prof">Switch profile</button>
-    </div>`);
+    <div class="logo"><div class="badge">${ICONS.deer}</div><div class="word">BUCK<b>SHOT</b></div></div>
+    <button class="pchip" id="m-prof"><span class="dot" style="background:var(--orange)"></span><b>${esc(profile.name)}</b><span class="pts">${profile.points} pts</span></button>
+    <div class="mbtns">
+      <button class="mbtn main" id="m-solo">${ICONS.solo}<span>Single player</span></button>
+      <button class="mbtn" id="m-host">${ICONS.host}<span>Host online</span></button>
+      <button class="mbtn" id="m-join">${ICONS.join}<span>Join online</span></button>
+    </div>
+    <div class="mrow"><button id="m-shop">Shop</button><button id="m-set">Settings</button><button id="m-help">How to play</button></div>`, 'menu');
   on('#m-solo', () => openLobby(false)); on('#m-host', () => openLobby(true)); on('#m-join', () => showJoin(''));
   on('#m-shop', showShop); on('#m-set', showSettings); on('#m-help', showHelp); on('#m-prof', showProfiles);
 }
@@ -97,9 +97,11 @@ function showHelp() {
       <tr><td>Goal</td><td>Hit a deer in the fewest throws. You throw from where your disc stops.</td></tr>
       <tr><td>Deer</td><td>Move after each round: into the wind, away from near misses, toward calls and bait.</td></tr>
       <tr><td>Penalty</td><td>Water or stuck in a tree: +2 throws.</td></tr>
+      <tr><td>Baskets</td><td>Land in a basket to finish the hole for ${BASKET_POINTS} points. Flags mark them.</td></tr>
+      <tr><td>Sway</td><td>Faster discs tilt left or right at random. Putters never do.</td></tr>
       <tr><td>First hit</td><td>3 rounds remain for everyone else.</td></tr>
-      <tr><td>Tracks</td><td>Hoof prints show where deer moved. They fade after 3 rounds.</td></tr>
-      <tr><td>Calls</td><td>Deer call when they move. Listen for the direction.</td></tr>
+      <tr><td>Tracks</td><td>Hoof prints show where deer moved. They fade after 5 rounds.</td></tr>
+      <tr><td>Calls</td><td>The nearest deer call at the start of each turn. Listen for direction and distance.</td></tr>
       <tr><td>Fatal</td><td>Fast hit to the head, neck or vitals. That deer is gone.</td></tr>
       <tr><td>Points</td><td>Fewer throws, hit zone, impact speed, trick shots.</td></tr>
     </table>
@@ -107,14 +109,15 @@ function showHelp() {
   on('#back', showMenu);
 }
 
-function showSettings() {
+function settingsHtml() {
   const sl = (k, label) => `<div><div class="row between"><span>${label}</span><span class="sub" id="v-${k}">${Math.round(prefs[k] * 100)}%</span></div><input type="range" id="r-${k}" min="0" max="1" step="0.01" value="${prefs[k]}"></div>`;
-  screen(`<h2>Settings</h2><div class="col">${sl('ambience', 'Ambience')}${sl('music', 'Music')}${sl('sfx', 'Effects')}
+  return `<div class="col">${sl('ambience', 'Ambience')}${sl('music', 'Music')}${sl('sfx', 'Effects')}
     <div><div class="row between"><span>Mouse sensitivity</span><span class="sub" id="v-sens">${prefs.sens.toFixed(2)}x</span></div><input type="range" id="r-sens" min="0.3" max="2.5" step="0.05" value="${prefs.sens}"></div>
     <div><h3>YouTube playlist</h3>
       <textarea id="yt-urls" rows="4" placeholder="Video or playlist links, one per line">${esc((prefs.playlist || []).join('\n'))}</textarea>
-      <div class="row" style="margin-top:8px"><button class="small" id="yt-save">Save and play</button><button class="ghost small" id="yt-clear">Built-in music</button><span class="sub" id="yt-msg"></span></div></div>
-    <div class="row"><button id="back">Done</button></div></div>`);
+      <div class="row" style="margin-top:8px"><button class="small" id="yt-save">Save and play</button><button class="ghost small" id="yt-clear">Built-in music</button><span class="sub" id="yt-msg"></span></div></div></div>`;
+}
+function bindSettings() {
   for (const k of ['ambience', 'music', 'sfx', 'sens']) on('#r-' + k, (e) => {
     prefs[k] = +e.target.value; savePrefs(prefs); sound.applyVolumes(); jukebox.volume();
     $('#v-' + k).textContent = k === 'sens' ? prefs.sens.toFixed(2) + 'x' : Math.round(prefs[k] * 100) + '%';
@@ -126,7 +129,10 @@ function showSettings() {
     $('#yt-msg').textContent = `${good.length} saved` + (lines.length > good.length ? `, ${lines.length - good.length} not recognised` : '');
   });
   on('#yt-clear', () => { prefs.playlist = []; savePrefs(prefs); jukebox.setUrls([]); $('#yt-urls').value = ''; $('#yt-msg').textContent = ''; });
-  on('#back', showMenu);
+}
+function showSettings() {
+  screen(`<h2>Settings</h2>${settingsHtml()}<div class="row" style="margin-top:16px"><button id="back">Done</button></div>`);
+  bindSettings(); on('#back', showMenu);
 }
 
 function showShop() {
@@ -306,12 +312,6 @@ function handle(m) {
       applyState(m.state);
       view.moveDeer(m.moved);
       sound.sfx('hoof');
-      // Each deer calls from where it ends up. Nearest eight, spread over the move.
-      const cp = view.camera.position;
-      m.moved.map((mv) => [Math.hypot(mv.tx - cp.x, mv.tz - cp.z), mv]).sort((a, b) => a[0] - b[0]).slice(0, 8).forEach(([, mv], i) => {
-        const d = m.state.deer.find((o) => o.id === mv.id);
-        sound.deerCall(mv.tx, view.world.heightAt(mv.tx, mv.tz) + 1.5, mv.tz, 0.4 + i * 0.33 + Math.random() * 0.2, d && d.buck);
-      });
       if (oldWind && (Math.abs(angDiff(oldWind.dir, m.state.wind.dir)) > 0.05 || oldWind.speed !== m.state.wind.speed)) toast('Wind changed');
       break;
     }
@@ -336,13 +336,27 @@ function exitGame() {
   view.endFlight(); view.sense = null; $('#gl').style.filter = '';
   $('#hud').classList.add('hidden'); $('#modal').classList.add('hidden');
 }
-$('#leave').addEventListener('click', () => {
+function showPause() {
   if (document.pointerLockElement) document.exitPointerLock();
+  $('#modal').classList.remove('hidden');
+  $('#modal').innerHTML = `<div class="card" style="width:min(520px,92vw)"><h2>Menu</h2>${settingsHtml()}<div class="row between" style="margin-top:18px"><button id="resume">Resume</button><button class="ghost" id="quit">Leave game</button></div></div>`;
+  bindSettings();
+  on('#resume', () => { $('#modal').classList.add('hidden'); updateGrab(); });
+  on('#quit', confirmLeave);
+  updateGrab();
+}
+$('#leave').addEventListener('click', showPause);
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Escape' || !app.inGame || document.pointerLockElement) return;
+  const m = $('#modal');
+  if (m.classList.contains('hidden')) showPause(); else if ($('#resume')) { m.classList.add('hidden'); updateGrab(); }
+});
+function confirmLeave() {
   $('#modal').classList.remove('hidden');
   $('#modal').innerHTML = `<div class="card" style="width:min(440px,92vw)"><h2>Leave game?</h2><p>${app.isHost && app.online ? 'This ends the game for everyone.' : 'A CPU takes over for you.'}</p><div class="row"><button id="yes">Leave</button><button class="ghost" id="no">Keep playing</button></div></div>`;
   $('#yes').addEventListener('click', () => { exitGame(); showMenu(); });
-  $('#no').addEventListener('click', () => $('#modal').classList.add('hidden'));
-});
+  $('#no').addEventListener('click', showPause);
+}
 
 function loadHole(state) {
   $('#modal').classList.add('hidden');
@@ -363,11 +377,18 @@ function applyState(s) {
   if (turning && key !== app.lastTurn) {
     app.lastTurn = key; app.sentThrow = false; app.remote = null;
     const pl = P(s.turn);
+    // Start level, facing the way the last throw went.
+    const lp = (app.paths[s.turn] || []).at(-1), ldx = lp ? lp[lp.length - 2] - lp[0] : 0, ldz = lp ? lp[lp.length - 1] - lp[1] : 0;
+    const face = ldx * ldx + ldz * ldz > 1 ? Math.atan2(-ldx, -ldz) : null;
     if (s.turn === app.myId) {
       controls.bagSize = pl.bag.length; controls.aim.disc = Math.min(controls.aim.disc, pl.bag.length - 1);
-      controls.aim.pull = 0; sound.sfx('turn');
+      controls.aim.pull = 0; controls.aim.pitch = 0.05; if (face !== null) controls.aim.yaw = face;
+      sound.sfx('turn');
       if (pl.finalTurns === 1) announce('Final round');
-    } else app.shown = { yaw: (app.shown && app.shown.pid === s.turn ? app.shown.yaw : Math.atan2(pl.x, pl.z)), pitch: 0.05, crouch: 0, lean: 0, pull: 0, disc: 0, pid: s.turn };
+    } else app.shown = { yaw: face !== null ? face : app.shown && app.shown.pid === s.turn ? app.shown.yaw : Math.atan2(pl.x, pl.z), pitch: 0.05, crouch: 0, lean: 0, pull: 0, disc: 0, pid: s.turn };
+    // The three nearest deer give a short call, placed where they stand.
+    s.deer.filter((d) => d.alive).map((d) => [Math.hypot(d.x - pl.x, d.z - pl.z), d]).sort((a, b) => a[0] - b[0]).slice(0, 3)
+      .forEach(([, d], i) => sound.deerCall(d.x, view.world.heightAt(d.x, d.z) + 1.5, d.z, 0.5 + i * 0.4, d.buck));
   }
   controls.enabled = myTurn() && !app.sentThrow;
   if (!controls.enabled && controls.charging) controls.cancel();
@@ -391,6 +412,7 @@ function startThrow(m) {
       else if (e.k === 'ground') { sound.sfx('ground', v); at(th.ground[1], 4, 3); }
       else if (e.k === 'branch') { sound.sfx('branch', v); at((th.canopy.oak || [0x448844])[0], 6, 4); }
       else if (e.k === 'stuck') sound.sfx('stuck');
+      else if (e.k === 'basket') { sound.sfx('basket'); at(0xffd23a, 10, 5); }
       else if (e.k === 'splash') { sound.sfx('splash'); at(0xd8f0ff, 16, 7); }
       else if (e.k === 'waterskip') { sound.sfx('waterskip'); at(0xd8f0ff, 6, 4); }
       else if (e.k === 'dome') { sound.sfx('dome'); at(0x9fe8ff, 10, 6); }
@@ -408,6 +430,7 @@ function startThrow(m) {
       const r = m.res, who = mine ? '' : esc(pl.name) + ': ';
       if (r.outcome === 'water') { toast(`${who}Water +${r.penalty}`); sound.sfx('sad'); }
       else if (r.outcome === 'stuck') { toast(`${who}Stuck in tree +${r.penalty}`); sound.sfx('sad'); }
+      else if (r.outcome === 'basket') { toast(`${who}Basket +${r.points}`); sound.sfx('ding'); }
       else if (!hit) toast(`${who}${r.dist} m`);
       if (mine && hit) { app.myHits++; if (hit.fatal) app.myFatal++; }
       if (app.pending) { const s = app.pending; app.pending = null; s.phase = s.phase === 'flight' ? 'flight' : s.phase; applyState(s); }
@@ -442,18 +465,24 @@ function updateGrab() { $('#grab').classList.toggle('hidden', !app.inGame || con
 function drawHud() {
   const s = app.state; if (!s) return;
   const order = s.order.map(P);
-  $('#scores').innerHTML = `<div class="hd"><span>HOLE ${s.hole + 1}/${s.settings.holes}</span><span>ROUND ${s.cycle + 1}</span></div>` + order.map((p) => {
-    const st = p.hit ? ICONS.deer + p.hit.throws : p.done ? 'out' : `${p.throws} thr${p.finalTurns !== null ? ' &middot; ' + p.finalTurns + ' left' : ''}`;
-    return `<div class="sr ${p.id === s.turn ? 'turn' : ''} ${p.id === app.myId ? 'me' : ''}" style="--c:${p.color}"><span class="nm">${esc(p.name)}</span><span class="st">${st}</span><span class="tot">${p.total}</span></div>`;
+  const sc = `<div class="hd"><span>HOLE ${s.hole + 1}/${s.settings.holes}</span><span>ROUND ${s.cycle + 1}</span></div>` + order.map((p) => {
+    const pips = p.finalTurns !== null && !p.done ? `<span class="pips">${[0, 1, 2].map((i) => `<i class="${i < p.finalTurns ? 'on' : ''}"></i>`).join('')}</span>` : '';
+    const st = p.hit ? `<span class="th got">${ICONS.deer}${p.hit.throws}</span>` : p.basket ? `<span class="th got">${ICONS.basket}${p.basket.throws}</span>` : `${pips}<span class="th ${p.done ? 'out' : ''}">${ICONS.disc}${p.throws}</span>`;
+    return `<div class="sr ${p.id === s.turn ? 'turn' : ''} ${p.id === app.myId ? 'me' : ''}" style="--c:${p.color}"><span class="pd"></span><span class="nm">${esc(p.name)}</span><span class="st">${st}</span><span class="tot">${p.total}</span></div>`;
   }).join('');
-  const tp = s.turn && P(s.turn), me = meP();
+  if (sc !== drawHud.sc) $('#scores').innerHTML = drawHud.sc = sc;
+  const tp = s.turn && P(s.turn), me = (s.turn && P(s.turn)) || meP();
+  const chip = (c, t, sub) => `<div class="chip">${c ? `<span class="pd" style="background:${c}"></span>` : ''}<span>${t}</span>${sub ? `<em>${sub}</em>` : ''}</div>`;
   let b = '';
-  if (s.phase === 'turn' && tp) b = s.turn === app.myId ? `Your throw<small>Throw ${tp.throws + 1}${tp.finalTurns !== null ? ` &middot; ${tp.finalTurns} left` : ''}</small>` : `${esc(tp.name)}'s throw`;
-  else if (s.phase === 'intro') b = `Hole ${s.hole + 1}<small>${THEMES[s.settings.theme].name}</small>`;
-  else if (s.phase === 'cycle') b = 'Deer moving';
-  else if (s.phase === 'flight' && tp) b = s.turn === app.myId ? '' : esc(tp.name);
-  $('#banner').innerHTML = b;
-  $('#windText').innerHTML = `WIND<b>${s.wind.speed.toFixed(1)} m/s</b>`;
+  if (s.phase === 'turn' && tp) b = s.turn === app.myId ? chip(tp.color, 'Your throw') : chip(tp.color, esc(tp.name));
+  else if (s.phase === 'intro') b = chip('', `Hole ${s.hole + 1}`, THEMES[s.settings.theme].name);
+  else if (s.phase === 'cycle') b = chip('', 'Deer moving');
+  else if (s.phase === 'flight' && tp && s.turn !== app.myId) b = chip(tp.color, esc(tp.name));
+  if (b !== drawHud.b) $('#banner').innerHTML = drawHud.b = b;
+  const wk = s.wind.speed / 9;
+  $('#windText').innerHTML = `<b>${s.wind.speed.toFixed(1)}</b> m/s`;
+  $('#wind').style.setProperty('--w', wk < 0.34 ? '#9fe8ff' : wk < 0.67 ? '#ffd23a' : '#ff6a3a');
+  document.querySelectorAll('#windBars i').forEach((el, i) => el.classList.toggle('on', s.wind.speed > 0.2 && i <= Math.floor(wk * 4.99)));
   if (me) {
     const sn = SENSE_LEVELS[me.senseLvl];
     const tile = (icon, key, n, sub) => `<div class="ab ${n ? '' : 'off'}"><div class="ic">${ICONS[icon]}</div><span class="cnt">${n}</span><kbd>${key}</kbd><span class="lb">${sub}</span></div>`;
@@ -476,7 +505,7 @@ function drawDisc() {
 // ---------------------------------------------------------------- minimap
 const mm = { cv: $('#minimap'), img: null };
 function buildMapImage(world) {
-  const S = 500, R = 2000, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const S = 500, R = WORLD_R, cv = document.createElement('canvas'); cv.width = cv.height = S;
   const c = cv.getContext('2d'), id = c.createImageData(S, S), th = world.theme;
   const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
   const lo = rgb(th.ground[0]), hi = rgb(th.ground[2]), wt = rgb(th.water), dr = rgb(th.dirt || th.sand);
@@ -504,8 +533,9 @@ function drawMinimap(pov, yaw) {
   c.beginPath(); c.arc(half, half, half, 0, 6.283); c.clip();
   c.fillStyle = '#101810'; c.fillRect(0, 0, W, W);
   c.translate(half, half); c.rotate(yaw); c.scale(k, k); c.translate(-pov.x, -pov.z);
-  if (mm.img) { c.imageSmoothingEnabled = true; c.drawImage(mm.img, -2000, -2000, 4000, 4000); }
-  c.strokeStyle = 'rgba(159,232,255,0.9)'; c.lineWidth = 3 / k; c.beginPath(); c.arc(0, 0, 2000, 0, 6.283); c.stroke();
+  if (mm.img) { c.imageSmoothingEnabled = true; c.drawImage(mm.img, -WORLD_R, -WORLD_R, 2 * WORLD_R, 2 * WORLD_R); }
+  c.strokeStyle = 'rgba(159,232,255,0.9)'; c.lineWidth = 3 / k; c.beginPath(); c.arc(0, 0, WORLD_R, 0, 6.283); c.stroke();
+  for (const bk of view.world.baskets || []) { c.fillStyle = '#ffd23a'; c.strokeStyle = '#1a1a14'; c.lineWidth = 2 / k; c.beginPath(); c.rect(bk.x - 5 / k, bk.z - 5 / k, 10 / k, 10 / k); c.fill(); c.stroke(); }
   // start clearing
   c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2 / k; c.beginPath(); c.arc(0, 0, 14, 0, 6.283); c.stroke();
   // this player's throws, newest brightest
@@ -532,7 +562,7 @@ function drawMinimap(pov, yaw) {
 function scoreTable(s, holeCol) {
   const rows = s.players.slice().sort((a, b) => b.total - a.total);
   return `<table><tr><th>#</th><th>Hunter</th>${holeCol ? '<th>This hole</th><th class="num">Throws</th><th class="num">Points</th>' : ''}<th class="num">Total</th></tr>
-    ${rows.map((p, i) => `<tr><td>${i + 1}</td><td><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}${p.id === app.myId ? ' (you)' : ''}</td>${holeCol ? `<td>${p.hit ? (p.hit.fatal ? 'Fatal ' : '') + ZONES[p.hit.zone].label : p.throws >= MAX_THROWS ? 'Gave up' : 'No deer'}</td><td class="num">${p.throws}</td><td class="num">${p.hit ? p.hit.points : 0}</td>` : ''}<td class="num"><b>${p.total}</b></td></tr>`).join('')}</table>`;
+    ${rows.map((p, i) => `<tr><td>${i + 1}</td><td><span class="dot" style="background:${p.color};display:inline-block;margin-right:6px"></span>${esc(p.name)}${p.id === app.myId ? ' (you)' : ''}</td>${holeCol ? `<td>${p.hit ? (p.hit.fatal ? 'Fatal ' : '') + ZONES[p.hit.zone].label : p.basket ? 'Basket' : 'No deer'}</td><td class="num">${p.throws}</td><td class="num">${p.hit ? p.hit.points : p.basket ? p.basket.points : 0}</td>` : ''}<td class="num"><b>${p.total}</b></td></tr>`).join('')}</table>`;
 }
 function showHoleEnd() {
   const s = app.state;
@@ -603,8 +633,9 @@ function frame(now) {
       if (povP) drawMinimap(povP, view.camera.rotation.y);
     }
     const a = controls.aim;
-    $('#stance').innerHTML = myTurn() ? `<kbd>LMB</kbd> pull back, flick forward<br><kbd>RMB</kbd> lean / crouch &middot; <kbd>Wheel</kbd> disc<br>Crouch ${Math.round(a.crouch * 100)}% &middot; Lean ${Math.round(a.lean * 100)}%` : '';
     $('#stance').style.display = myTurn() ? 'block' : 'none';
+    $('#mCrouch').style.width = Math.round(a.crouch * 100) + '%';
+    $('#mLean').style.cssText = `width:${Math.abs(a.lean) * 50}%;${a.lean < 0 ? 'right' : 'left'}:50%`;
     $('#crosshair').style.display = myTurn() ? 'block' : 'none';
   } else if (view.world) {
     // Menu backdrop: a slow orbit over the clearing.

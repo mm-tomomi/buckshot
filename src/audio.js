@@ -121,16 +121,15 @@ export class Sound {
   deerCall(x, y, z, delay, buck) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const c = this.ctx, t = c.currentTime + delay, pan = c.createPanner();
-    pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 70; pan.rolloffFactor = 1;
+    pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 45; pan.rolloffFactor = 1.1;
     if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; } else pan.setPosition(x, y, z);
     pan.connect(this.gSfx);
     const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; f.connect(pan);
-    const base = (buck ? 150 : 310) * (0.9 + Math.random() * 0.2), dur = buck ? 0.5 : 0.7;
+    const base = (buck ? 150 : 310) * (0.9 + Math.random() * 0.2), dur = buck ? 0.2 : 0.3;
     f.frequency.value = base * 3;
-    const o = this.tone(f, 'sawtooth', base * 1.15, base * 0.82, t, dur, 1.6, 0.05);
+    const o = this.tone(f, 'sawtooth', base * 1.15, base * 0.82, t, dur, 2.2, 0.03);
     const l = c.createOscillator(), lg = c.createGain();
     l.frequency.value = buck ? 28 : 11; lg.gain.value = base * 0.09; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05);
-    if (buck) this.tone(f, 'sawtooth', base, base * 0.8, t + dur + 0.12, 0.3, 1.2, 0.03);
   }
 
   // ---- Effects ----
@@ -159,6 +158,7 @@ export class Sound {
       case 'sense': this.tone(d, 'sine', 55, 55, t, 1.4, 0.6, 0.3); this.tone(d, 'sine', 82, 80, t + 0.1, 1.2, 0.3, 0.3); break;
       case 'call': this.tone(d, 'sawtooth', 300, 420, t, 0.35, 0.25, 0.05); this.tone(d, 'sawtooth', 420, 260, t + 0.35, 0.5, 0.25, 0.02); break;
       case 'bait': this.burst(d, t, 0.2, 0.3, 'bandpass', 800, 400, 2); break;
+      case 'basket': [2100, 2900, 3700, 2500, 3300].forEach((f, i) => this.tone(d, 'triangle', f, f * 0.97, t + i * 0.045, 0.5, 0.16, 0.003)); this.burst(d, t, 0.3, 0.3, 'highpass', 5000, 3000); break;
       case 'click': this.tone(d, 'square', 700, 700, t, 0.03, 0.08); break;
       case 'hoof': this.tone(d, 'sine', 140, 80, t, 0.06, 0.25); this.tone(d, 'sine', 140, 80, t + 0.12, 0.06, 0.2); break;
     }

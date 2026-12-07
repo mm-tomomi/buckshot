@@ -1,6 +1,6 @@
 // Procedural course generation. Pure data (no three.js) so the host simulation,
 // the CPU players and the headless tests can all use it.
-import { fbm, vnoise, hash2, smoothstep, lerp } from './util.js';
+import { fbm, vnoise, hash2, smoothstep, lerp, mulberry32 } from './util.js';
 import { THEMES, WORLD_R } from './data.js';
 import { TREE_INDEX, VARIANTS } from './trees.js';
 
@@ -86,6 +86,17 @@ export function generateWorld(seed, themeId) {
     return { x: 0, z: 0 };
   };
 
+  // ---- Disc golf baskets ----
+  const brng = mulberry32(seed ^ 0x51ed27);
+  world.baskets = [];
+  for (let tries = 0; tries < 4000 && world.baskets.length < 12; tries++) {
+    const a = brng() * Math.PI * 2, r = 110 + brng() * (WORLD_R - 260);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (!world.isLand(x, z, 1) || (tries < 2500 && world.trailAt(x, z) > 0.03)) continue;
+    if (world.baskets.some((b) => Math.hypot(b.x - x, b.z - z) < 230)) continue;
+    world.baskets.push({ x, z, y: world.heightAt(x, z) });
+  }
+
   // ---- Trees ----
   const sp = theme.spacing;
   const half = Math.floor(WORLD_R / sp);
@@ -103,6 +114,7 @@ export function generateWorld(seed, themeId) {
       const dn = vnoise(x / 190, z / 190, seed + 7);
       const tr = world.trailAt(x, z);
       if (tr < 0.022) continue; // keep the trail clear
+      if (world.baskets.some((b) => (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z) < 49)) continue;
       let dens = (0.15 + 0.85 * smoothstep(0.3, 0.62, dn)) * theme.density;
       if (tr < 0.07) dens = Math.max(dens, 0.95); // trees crowd the trail edges
       dens *= smoothstep(38, 110, Math.sqrt(d2)) * 0.75 + 0.25;

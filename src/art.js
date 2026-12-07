@@ -140,7 +140,8 @@ export function trackTexture() {
   const s = 64, cv = canvas(s), c = cv.getContext('2d');
   c.fillStyle = '#17100a';
   for (const sx of [-1, 1]) {
-    c.beginPath(); c.moveTo(32 + sx * 3, 56); c.bezierCurveTo(32 + sx * 24, 50, 32 + sx * 20, 18, 32 + sx * 5, 6); c.bezierCurveTo(32 + sx * 2, 22, 32 + sx * 2, 40, 32 + sx * 3, 56); c.fill();
+    c.beginPath(); c.moveTo(32 + sx * 3, 56); c.bezierCurveTo(32 + sx * 24, 50, 32 + sx * 20, 18, 32 + sx * 5, 6); c.bezierCurveTo(32 + sx * 2, 22, 32 + sx * 2, 40, 32 + sx * 3, 56); c.closePath();
+    c.strokeStyle = 'rgba(245,235,205,0.6)'; c.lineWidth = 5; c.lineJoin = 'round'; c.stroke(); c.fill();
   }
   return cv;
 }
@@ -157,5 +158,10 @@ export const ICONS = {
   call: '<svg viewBox="0 0 48 48"><path d="M6 20h8l16-9v26l-16-9H6z" fill="currentColor"/><path d="M35 17c3 3 3 11 0 14M40 12c6 6 6 18 0 24" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
   bait: '<svg viewBox="0 0 48 48"><path d="M24 15c-6-5-16-2-16 9 0 9 7 17 12 17 2 0 3-1 4-1s2 1 4 1c5 0 12-8 12-17 0-11-10-14-16-9z" fill="currentColor"/><path d="M24 15c0-5 2-8 6-10" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M27 9c4-3 8-2 9 0-3 3-7 3-9 0z" fill="#7ad04a"/></svg>',
   deer: '<svg viewBox="0 0 48 48"><path d="M18 22l-3-9m3 9l-8-5m8 5c2-2 10-2 12 0m0 0l3-9m-3 9l8-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M16 22c0 10 3 20 8 20s8-10 8-20z" fill="currentColor"/></svg>',
-  wind: '<svg viewBox="0 0 48 48"><path d="M24 4l12 34-12-7-12 7z" fill="currentColor"/></svg>',
+  wind: '<svg viewBox="0 0 48 48"><path d="M24 3l11 15h-7.5v25h-7V18H13z" fill="currentColor"/></svg>',
+  disc: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="10" ry="5" fill="none" stroke="currentColor" stroke-width="2.4"/><ellipse cx="12" cy="12" rx="5" ry="2" fill="currentColor"/></svg>',
+  basket: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M5 5h14M6 5l4 9M18 5l-4 9M9 5l2 9M15 5l-2 9M5 14h14l-2 5H7z"/></svg>',
+  solo: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4.5"/><path d="M3 22c0-6 4-9 9-9s9 3 9 9z"/></svg>',
+  host: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7 7a7 7 0 000 10M17 7a7 7 0 010 10M3.5 4a11.5 11.5 0 000 16M20.5 4a11.5 11.5 0 010 16"/></svg>',
+  join: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1.5 1.5M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1.5-1.5"/></svg>',
 };

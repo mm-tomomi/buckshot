@@ -13,7 +13,7 @@ const K_TURN = 0.06, K_FADE = 0.042;
 
 export function discPhys(d) {
   return {
-    vmax: 20 + d.speed * 2.1,
+    vmax: 22 + d.speed * 2.9,
     cd0: 0.074 - d.speed * 0.0033,
     cl0: 0.03 + d.glide * 0.016,
     cla: 1.25, cda: 2.3,
@@ -301,6 +301,13 @@ export function simulateThrow(world, deer, th) {
           }
         }
       }
+    }
+
+    // --- Baskets ---
+    const bk = world.baskets;
+    if (bk) for (let i = 0; i < bk.length; i++) {
+      const b = bk[i], dx = px - b.x, dz = pz - b.z, d2 = dx * dx + dz * dz, hy = py - b.y;
+      if (d2 < 0.72 * 0.72 && hy > 0.5 && hy < 1.65) { outcome = 'basket'; px = b.x; pz = b.z; py = b.y + 0.75; ev('basket', Math.sqrt(vx * vx + vy * vy + vz * vz)); break sim; }
     }
 
     // --- Dome ---

@@ -1,12 +1,15 @@
 // Static game data: discs, shop, themes, tree shapes, deer hit zones and scoring.
 // All distances are metres. The design scale is 1 "unit" = 10 m, so the 200 unit
-// course radius is 2000 m.
+// course radius is 1400 m.
 
-export const WORLD_R = 2000;
+export const WORLD_R = 1400;
 export const UNIT = 10;
 export const MAX_THROWS = 20; // safety cap per hole
 export const FINAL_TURNS = 3; // turns everyone else gets after the first hit
 export const WATER_PENALTY = 2;
+export const BASKET_POINTS = 150; // bailout: far less than any deer
+// Random left/right tilt added to a throw. Putters have none, drivers the most.
+export function discSway(d) { return Math.min(1, Math.max(0, (d.speed - 3) / 9)) * 0.3; }
 export const PLAYER_COLORS = ['#ff7a1a', '#3aa0ff', '#e84a8a', '#9be03a', '#b57aff', '#ffd23a'];
 
 // Flight numbers follow disc golf convention: speed, glide, turn (negative = drifts

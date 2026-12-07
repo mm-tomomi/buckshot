@@ -15,14 +15,20 @@
       <div id="scores"></div>
       <div id="banner"></div>
       <div id="topright">
-        <button id="leave" class="ghost small">Leave</button>
-        <div id="wind"><div id="windDial"><div id="windArrow"></div></div><div id="windText"></div></div>
+        <button id="leave" class="ghost small">Menu</button>
+        <div id="wind"><div id="windDial"><div id="windArrow"></div></div><div id="windText"></div><div id="windBars"><i></i><i></i><i></i><i></i><i></i></div></div>
       </div>
       <div id="crosshair"></div>
       <div id="power"><div id="powerFill"></div></div>
       <div id="abilities"></div>
       <div id="disc"></div>
-      <div id="mapwrap"><div id="stance"></div><canvas id="minimap" width="360" height="360"></canvas></div>
+      <div id="mapwrap"><div id="stance">
+          <div class="kr"><kbd>LMB</kbd><span>Pull back, flick forward</span></div>
+          <div class="kr"><kbd>RMB</kbd><span>Lean / crouch</span></div>
+          <div class="kr"><kbd>Wheel</kbd><span>Disc</span></div>
+          <div class="mt"><span>Crouch</span><div class="bar"><i id="mCrouch"></i></div></div>
+          <div class="mt"><span>Lean</span><div class="bar mid"><i id="mLean"></i></div></div>
+        </div><canvas id="minimap" width="360" height="360"></canvas></div>
       <div id="grab" class="hidden">Click to play</div>
       <div id="hitcard" class="hidden"></div>
       <div id="toasts"></div>

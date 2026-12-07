@@ -47,6 +47,8 @@ export class Jukebox {
           onReady: () => { this.ready = true; this.volume(); this.load(); },
           onStateChange: (e) => {
             this.playing = e.data === 1;
+            // The built-in tune is silent while a video plays and comes back when it is paused.
+            if (e.data === 1 || e.data === 2) { this.sound.musicMuted = e.data === 1; this.sound.applyVolumes(); }
             this.el.querySelector('[data-j=play]').textContent = this.playing ? '❚❚' : '▶';
             if (e.data === 0) this.ended();
           },
