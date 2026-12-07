@@ -352,6 +352,7 @@ function startThrow(m) {
   controls.enabled = false; controls.cancel();
   const pl = P(m.pid), mine = m.pid === app.myId, hit = m.res.hit;
   sound.sfx('throw');
+  if (!mine) app.remote = { ...(app.remote || {}), pid: m.pid, disc: Math.max(0, pl.bag.indexOf(m.res.disc)) };
   if (app.state) { app.state.phase = 'flight'; view.setState(app.state, null); }
   drawHud();
   view.startFlight(m, {
