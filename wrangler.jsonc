@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers static hosting: serves the Vite build output.
+  "name": "buckshot",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist" }
+}
