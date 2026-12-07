@@ -29,8 +29,8 @@ const controls = new Controls($('#gl'), prefs, {
   },
   onPower: (p, on) => { $('#power').style.display = on ? 'block' : 'none'; $('#powerFill').style.height = Math.round(p * 100) + '%'; },
   onDisc: () => { sound.sfx('click'); drawDisc(); },
-  onSense: () => { const me = meP(); if (me && me.senseLeft > 0) send({ t: 'sense' }); else toast('No deer sense left this hole'); },
-  onTool: (kind) => { const me = meP(); if (me && me[kind + 'Left'] > 0) send({ t: 'tool', kind }); else toast(`No ${TOOLS[kind].name.toLowerCase()} available`); },
+  onSense: () => { const me = meP(); if (me && me.senseLeft > 0) send({ t: 'sense' });  },
+  onTool: (kind) => { const me = meP(); if (me && me[kind + 'Left'] > 0) send({ t: 'tool', kind });  },
   onScores: () => {},
 });
 window.addEventListener('resize', () => view.resize());
@@ -48,12 +48,11 @@ function on(sel, fn, ev = 'click') { const el = $(sel); if (el) el.addEventListe
 async function showProfiles() {
   const list = await store.list();
   screen(`
-    <h1>BuckShot</h1><div class="tag">Disc golf. But the basket has antlers.</div>
-    <h3>Who's hunting?</h3>
-    <div class="list">${list.map((p) => `<div class="item"><b class="grow">${esc(p.name)}</b><span class="sub"><span class="pts">${p.points}</span> pts</span><button class="small" data-id="${p.id}">Play</button></div>`).join('') || '<p>No profiles yet. Make one below.</p>'}</div>
+    <h1>BuckShot</h1>
+    <h3>Profile</h3>
+    <div class="list">${list.map((p) => `<div class="item"><b class="grow">${esc(p.name)}</b><span class="sub"><span class="pts">${p.points}</span> pts</span><button class="small" data-id="${p.id}">Play</button></div>`).join('')}</div>
     <h3>New profile</h3>
-    <div class="row"><input id="pname" class="grow" maxlength="16" placeholder="Your name" /><button id="pnew">Create</button></div>
-    <p>Profiles are saved in this browser.</p>`);
+    <div class="row"><input id="pname" class="grow" maxlength="16" placeholder="Name" /><button id="pnew">Create</button></div>`);
   document.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', async () => { profile = await store.get(b.dataset.id); await store.setActiveId(profile.id); afterProfile(); }));
   const make = async () => { const n = $('#pname').value.trim(); if (!n) return; profile = newProfile(n); await store.save(profile); await store.setActiveId(profile.id); afterProfile(); };
   on('#pnew', make); on('#pname', (e) => e.key === 'Enter' && make(), 'keydown');
@@ -65,11 +64,11 @@ function afterProfile() {
 
 function showMenu() {
   screen(`
-    <h1>BuckShot</h1><div class="tag">Hunting as <b>${esc(profile.name)}</b> with <span class="pts">${profile.points}</span> shop points</div>
+    <h1>BuckShot</h1><div class="tag"><b>${esc(profile.name)}</b> &middot; <span class="pts">${profile.points}</span> pts</div>
     <div class="col">
-      <button id="m-solo">Single player vs CPU</button>
-      <button id="m-host">Host online game</button>
-      <button id="m-join">Join online game</button>
+      <button id="m-solo">Single player</button>
+      <button id="m-host">Host online</button>
+      <button id="m-join">Join online</button>
       <div class="row"><button class="ghost grow" id="m-shop">Shop</button><button class="ghost grow" id="m-set">Settings</button><button class="ghost grow" id="m-help">How to play</button></div>
       <button class="ghost small" id="m-prof">Switch profile</button>
     </div>`);
@@ -80,17 +79,24 @@ function showMenu() {
 function showHelp() {
   screen(`
     <h2>How to play</h2>
-    <p>Everyone starts in the clearing. Somewhere out in the woods are deer. Hit one with a disc in as few throws as you can. You throw again from wherever your disc stops.</p>
     <h3>Controls</h3>
-    <p><b>Look:</b> move the mouse. <b>Change disc:</b> mouse wheel.<br>
-    <b>Throw:</b> hold the left button, drag the mouse <i>back</i> to build power, then flick it <i>forward</i> past where you started while still holding. A longer pull and a faster flick both add speed. Flick off to one side to bank the disc so it curves that way.<br>
-    <b>Stance:</b> hold the right button and move left or right to lean, down to crouch. Let go to lock it in.<br>
-    <b>Deer sense:</b> <kbd>Space</kbd>. The world goes grey and any deer in range pulses red. <b>Call:</b> <kbd>Q</kbd>. <b>Bait:</b> <kbd>E</kbd>.</p>
+    <table>
+      <tr><td>Look</td><td>Mouse</td></tr>
+      <tr><td>Change disc</td><td>Mouse wheel</td></tr>
+      <tr><td>Throw</td><td>Hold <kbd>LMB</kbd>, pull back, flick forward past the start point. Longer pull and faster flick add speed. Flick sideways to curve.</td></tr>
+      <tr><td>Stance</td><td>Hold <kbd>RMB</kbd>: left/right to lean, down to crouch. Release to lock.</td></tr>
+      <tr><td>Deer sense</td><td><kbd>Space</kbd></td></tr>
+      <tr><td>Call / bait</td><td><kbd>Q</kbd> / <kbd>E</kbd></td></tr>
+    </table>
     <h3>Rules</h3>
-    <p>After everyone has thrown, the deer move. They drift into the wind, bolt if a disc nearly hit them, and come to calls and bait. The wind can shift too.<br>
-    Water or a disc stuck in a tree costs 2 extra throws. The dome around the course bounces discs back.<br>
-    When the first hunter tags a deer, everyone else gets 3 more throws. A fast hit to the head, neck or vitals is fatal and that deer is gone. Anything else just annoys it.<br>
-    Points: fewer throws, better hit zone, more speed, and trick shots like ricochets, skips and rollers.</p>
+    <table>
+      <tr><td>Goal</td><td>Hit a deer in the fewest throws. You throw from where your disc stops.</td></tr>
+      <tr><td>Deer</td><td>Move after each round: into the wind, away from near misses, toward calls and bait.</td></tr>
+      <tr><td>Penalty</td><td>Water or stuck in a tree: +2 throws.</td></tr>
+      <tr><td>First hit</td><td>Everyone else gets 3 more throws.</td></tr>
+      <tr><td>Fatal</td><td>Fast hit to the head, neck or vitals. That deer is gone.</td></tr>
+      <tr><td>Points</td><td>Fewer throws, hit zone, impact speed, trick shots.</td></tr>
+    </table>
     <div class="row"><button id="back">Back</button></div>`);
   on('#back', showMenu);
 }
@@ -109,10 +115,9 @@ function showSettings() {
 
 function showShop() {
   const items = shopItems(profile), groups = [...new Set(items.map((i) => i.group))];
-  screen(`<div class="row between"><h2>Shop</h2><div><span class="pts">${profile.points}</span> points</div></div>
-    <p>Earn points by finishing games. Better placings pay more, and last place still gets paid.</p>
+  screen(`<div class="row between"><h2>Shop</h2><div><span class="pts">${profile.points}</span> pts</div></div>
     ${groups.map((g) => `<h3>${g}</h3><div class="list">${items.filter((i) => i.group === g).map((i) => `<div class="item"><div class="grow"><b>${esc(i.title)}</b><div class="sub">${esc(i.desc)}${i.now ? ' ' + esc(i.now) + '.' : ''}</div></div>${i.owned ? '<span class="sub">Owned</span>' : `<button class="small" data-buy="${i.key}" ${profile.points < i.price ? 'disabled' : ''}>${i.price} pts</button>`}</div>`).join('')}</div>`).join('')}
-    <h3>Your bag</h3><p>${profile.discs.map((id) => esc(DISCS[id].name)).join(', ')}</p>
+    <h3>Bag</h3><p>${profile.discs.map((id) => esc(DISCS[id].name)).join(', ')}</p>
     <div class="row"><button id="back">Back</button></div>`);
   document.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', async () => { if (buy(profile, b.dataset.buy)) { sound.sfx('ding'); await store.save(profile); showShop(); } }));
   on('#back', showMenu);
@@ -133,13 +138,13 @@ function startHosting(tries) {
     onOpen: (c) => { app.lobby.code = c; showLobby(); },
     onError: (e) => {
       if (e === 'code-taken' && tries < 5) { app.net.close(); startHosting(tries + 1); }
-      else if (!app.lobby.code) { app.lobby.error = 'Could not reach the matchmaking service (' + e + '). Check your connection and try again.'; showLobby(); }
+      else if (!app.lobby.code) { app.lobby.error = 'Could not open a room (' + e + ').'; showLobby(); }
     },
     onJoin: () => {},
     onData: (id, m) => {
       if (!m || typeof m !== 'object') return;
       if (m.t === 'join') {
-        if (app.lobby.started || app.lobby.players.length >= 6) { app.net.send(id, { t: 'reject', why: app.lobby.started ? 'That game has already started.' : 'That game is full.' }); return; }
+        if (app.lobby.started || app.lobby.players.length >= 6) { app.net.send(id, { t: 'reject', why: app.lobby.started ? 'Game already started.' : 'Game is full.' }); return; }
         const lo = m.lo || {};
         app.lobby.players.push({ id, name: String(lo.name || 'Hunter').slice(0, 16), bag: Array.isArray(lo.bag) ? lo.bag.filter((d) => DISCS[d]).slice(0, 12) : [], senseLvl: lo.senseLvl | 0, callLvl: lo.callLvl | 0, baitLvl: lo.baitLvl | 0, cpu: false });
         pushLobby();
@@ -170,16 +175,15 @@ function showLobby() {
   screen(`
     <h2>${L.online ? 'Online game' : 'Single player'}</h2>
     ${L.online ? (L.code ? `<div class="row between"><div><div class="sub">Game code</div><div class="code">${L.code}</div></div>${host ? '<button class="ghost small" id="copy">Copy invite link</button>' : ''}</div>` : `<p>${L.error ? `<span class="err">${esc(L.error)}</span>` : 'Opening a room...'}</p>`) : ''}
-    <h3>Hunters (${L.players.length}/6)</h3>
+    <h3>Players (${L.players.length}/6)</h3>
     <div class="list">${L.players.map((p) => `<div class="item"><span class="dot" style="background:${p.color}"></span><b class="grow">${esc(p.name)}${p.id === app.myId ? ' (you)' : ''}</b><span class="sub">${p.cpu ? 'CPU' : p.id === 'p0' ? 'Host' : 'Online'}</span>${host && p.id !== 'p0' ? `<button class="ghost small" data-kick="${p.id}">Remove</button>` : ''}</div>`).join('')}</div>
-    ${host ? `<div class="row" style="margin-top:8px"><button class="ghost small" id="cpu" ${L.players.length >= 6 ? 'disabled' : ''}>Add CPU hunter</button></div>` : ''}
+    ${host ? `<div class="row" style="margin-top:8px"><button class="ghost small" id="cpu" ${L.players.length >= 6 ? 'disabled' : ''}>Add CPU</button></div>` : ''}
     <h3>Course</h3>
     <div class="row">
       <select id="theme" class="grow" ${host ? '' : 'disabled'}>${THEME_IDS.map((id) => `<option value="${id}" ${L.settings.theme === id ? 'selected' : ''}>${THEMES[id].name} (${THEMES[id].season})</option>`).join('')}</select>
       <select id="holes" ${host ? '' : 'disabled'}>${HOLE_OPTIONS.map((h) => `<option value="${h}" ${L.settings.holes === h ? 'selected' : ''}>${h} hole${h > 1 ? 's' : ''}</option>`).join('')}</select>
     </div>
-    <div class="row" style="margin-top:18px">${host ? `<button id="go" ${L.players.length < 2 || (L.online && !L.code) ? 'disabled' : ''}>Start the hunt</button>` : '<span class="sub">Waiting for the host to start...</span>'}<button class="ghost" id="back">Leave</button></div>
-    ${host && L.players.length < 2 ? '<p>You need at least two hunters. Add a CPU or invite a friend.</p>' : ''}`);
+    <div class="row" style="margin-top:18px">${host ? `<button id="go" ${L.players.length < 2 || (L.online && !L.code) ? 'disabled' : ''}>Start</button>` : '<span class="sub">Waiting for host</span>'}<button class="ghost" id="back">Leave</button></div>`);
   on('#back', () => { leaveNet(); showMenu(); });
   if (!host) return;
   on('#copy', () => { navigator.clipboard?.writeText(link); $('#copy').textContent = 'Copied!'; });
@@ -189,14 +193,14 @@ function showLobby() {
   document.querySelectorAll('[data-kick]').forEach((b) => b.addEventListener('click', () => {
     const id = b.dataset.kick;
     L.players = L.players.filter((p) => p.id !== id);
-    if (app.net && !id.startsWith('cpu')) { app.net.send(id, { t: 'reject', why: 'The host removed you from the game.' }); setTimeout(() => app.net && app.net.kick(id), 300); }
+    if (app.net && !id.startsWith('cpu')) { app.net.send(id, { t: 'reject', why: 'Removed by host.' }); setTimeout(() => app.net && app.net.kick(id), 300); }
     pushLobby();
   }));
   on('#go', startGame);
 }
 
 function showJoin(code, auto) {
-  screen(`<h2>Join online game</h2><p>Enter the four letter code from the host.</p>
+  screen(`<h2>Join online</h2>
     <div class="row"><input id="code" maxlength="4" value="${esc(code)}" placeholder="CODE" style="text-transform:uppercase;font-size:28px;width:150px;letter-spacing:6px;text-align:center" /><button id="join">Join</button><button class="ghost" id="back">Back</button></div>
     <div class="err" id="jerr"></div>`);
   const go = () => {
@@ -206,16 +210,16 @@ function showJoin(code, auto) {
     leaveNet();
     app.isHost = false; app.online = true;
     const fail = (msg) => { leaveNet(); if (!$('#jerr')) showJoin(c); $('#jerr').textContent = msg; $('#join').disabled = false; };
-    const timer = setTimeout(() => !app.lobby && fail('Could not connect. Check the code, or the host may be behind a strict firewall.'), 15000);
+    const timer = setTimeout(() => !app.lobby && fail('Could not connect.'), 15000);
     app.net = new ClientNet(c, {
       onOpen: () => app.net.send({ t: 'join', lo: loadout(profile) }),
       onData: (m) => { clearTimeout(timer); handle(m); },
       onClose: () => {
         clearTimeout(timer);
         if (app.state && app.state.phase === 'gameEnd') return; // the final scores stay up
-        const was = app.inGame || app.lobby; exitGame(); if (was) { showMenu(); alertCard('Disconnected', 'The connection to the host was lost.'); }
+        const was = app.inGame || app.lobby; exitGame(); if (was) { showMenu(); alertCard('Disconnected', 'Lost connection to host.'); }
       },
-      onError: (e) => { clearTimeout(timer); if (!app.inGame && !app.lobby) fail(e === 'no-game' ? 'No game found with that code.' : 'Connection problem: ' + e); },
+      onError: (e) => { clearTimeout(timer); if (!app.inGame && !app.lobby) fail(e === 'no-game' ? 'No game with that code.' : 'Connection problem: ' + e); },
     });
   };
   on('#join', go); on('#back', () => { leaveNet(); showMenu(); });
@@ -256,7 +260,7 @@ function send(a) {
 function handle(m) {
   if (!m || !m.t) return;
   if (m.t === 'lobby') { app.lobby = m.lobby; app.myId = m.you; if (!app.inGame) showLobby(); return; }
-  if (m.t === 'reject') { leaveNet(); showMenu(); alertCard('Could not join', m.why || 'The host turned you away.'); return; }
+  if (m.t === 'reject') { leaveNet(); showMenu(); alertCard('Could not join', m.why || 'Rejected by host.'); return; }
   if (m.t === 'aim') { app.remote = { pid: m.pid, ...m.a }; return; }
   // Anything else means the last throw is over, even if our playback is lagging.
   if (view.fl && m.t !== 'throw') view.endFlight();
@@ -269,14 +273,14 @@ function handle(m) {
       const pl = P(m.pid);
       view.startSense({ x: pl.x, z: pl.z }, m.range, 6);
       sound.sfx('sense');
-      toast(`${m.pid === app.myId ? 'You focus' : esc(pl.name) + ' focuses'}... deer sense (${m.range} m)`);
+      if (m.pid !== app.myId) toast(`${esc(pl.name)}: deer sense`);
       break;
     }
     case 'tool': {
       applyState(m.state);
       const pl = P(m.pid), who = m.pid === app.myId ? 'You' : esc(pl.name);
       sound.sfx(m.kind);
-      toast(m.kind === 'call' ? `${who} blew a deer call` : `${who} dropped some deer bait`);
+      if (m.pid !== app.myId) toast(`${who}: deer ${m.kind}`);
       break;
     }
     case 'cycle': {
@@ -284,8 +288,7 @@ function handle(m) {
       applyState(m.state);
       view.moveDeer(m.moved);
       sound.sfx('hoof');
-      toast('The deer are on the move...');
-      if (oldWind && (Math.abs(angDiff(oldWind.dir, m.state.wind.dir)) > 0.05 || oldWind.speed !== m.state.wind.speed)) setTimeout(() => toast('The wind is shifting'), 900);
+      if (oldWind && (Math.abs(angDiff(oldWind.dir, m.state.wind.dir)) > 0.05 || oldWind.speed !== m.state.wind.speed)) toast('Wind changed');
       break;
     }
     case 'holeEnd': applyState(m.state); showHoleEnd(false); break;
@@ -312,7 +315,7 @@ function exitGame() {
 $('#leave').addEventListener('click', () => {
   if (document.pointerLockElement) document.exitPointerLock();
   $('#modal').classList.remove('hidden');
-  $('#modal').innerHTML = `<div class="card" style="width:min(440px,92vw)"><h2>Leave the hunt?</h2><p>${app.isHost && app.online ? 'You are the host, so this ends the game for everyone.' : 'A CPU will take over your bag.'}</p><div class="row"><button id="yes">Leave</button><button class="ghost" id="no">Keep playing</button></div></div>`;
+  $('#modal').innerHTML = `<div class="card" style="width:min(440px,92vw)"><h2>Leave game?</h2><p>${app.isHost && app.online ? 'This ends the game for everyone.' : 'A CPU takes over for you.'}</p><div class="row"><button id="yes">Leave</button><button class="ghost" id="no">Keep playing</button></div></div>`;
   $('#yes').addEventListener('click', () => { exitGame(); showMenu(); });
   $('#no').addEventListener('click', () => $('#modal').classList.add('hidden'));
 });
@@ -324,9 +327,7 @@ function loadHole(state) {
   sound.setAmbience(world.theme.amb);
   app.state = null; app.lastTurn = null; app.remote = null; app.shown = null;
   applyState(state);
-  const th = world.theme;
-  toast(`Hole ${state.hole + 1} of ${state.settings.holes}: ${th.name}`);
-  setTimeout(() => toast(`${state.deer.length} deer are out there somewhere`), 1200);
+  toast(`${state.deer.length} deer`);
 }
 
 function applyState(s) {
@@ -366,7 +367,7 @@ function startThrow(m) {
       else if (e.k === 'stuck') sound.sfx('stuck');
       else if (e.k === 'splash') { sound.sfx('splash'); at(0xd8f0ff, 16, 7); }
       else if (e.k === 'waterskip') { sound.sfx('waterskip'); at(0xd8f0ff, 6, 4); }
-      else if (e.k === 'dome') { sound.sfx('dome'); at(0x9fe8ff, 10, 6); toast('Off the dome!'); }
+      else if (e.k === 'dome') { sound.sfx('dome'); at(0x9fe8ff, 10, 6); }
       else if (e.k === 'deer' && hit) {
         view.deerHit(hit.deerId, hit.fatal, hit.dir, hit.speed);
         sound.sfx(hit.fatal ? 'fatal' : 'bleat');
@@ -374,10 +375,10 @@ function startThrow(m) {
       }
     },
     onDone: () => {
-      const r = m.res, who = mine ? 'You' : esc(pl.name);
-      if (r.outcome === 'water') { toast(`SPLASH! ${who} found the water. +${r.penalty} throws`); sound.sfx('sad'); }
-      else if (r.outcome === 'stuck') { toast(`${mine ? 'Your' : esc(pl.name) + "'s"} disc is stuck in a tree. +${r.penalty} throws`); sound.sfx('sad'); }
-      else if (!hit) toast(`${who} threw ${r.dist} m`);
+      const r = m.res, who = mine ? '' : esc(pl.name) + ': ';
+      if (r.outcome === 'water') { toast(`${who}Water +${r.penalty}`); sound.sfx('sad'); }
+      else if (r.outcome === 'stuck') { toast(`${who}Stuck in tree +${r.penalty}`); sound.sfx('sad'); }
+      else if (!hit) toast(`${who}${r.dist} m`);
       if (mine && hit) { app.myHits++; if (hit.fatal) app.myFatal++; }
       if (app.pending) { const s = app.pending; app.pending = null; s.phase = s.phase === 'flight' ? 'flight' : s.phase; applyState(s); }
     },
@@ -388,12 +389,12 @@ function THREEV(x, y, z) { return { x, y, z, clone() { return this; } }; }
 
 function showHit(pl, h) {
   const el = $('#hitcard'), z = ZONES[h.zone];
-  el.innerHTML = `<div class="big">${h.fatal ? 'FATAL! ' : ''}${esc(z.label)}</div><div class="sub" style="margin-bottom:6px">${esc(pl.name)} tagged a ${h.fatal ? 'very dead' : 'mildly offended'} deer at ${h.speed} m/s</div>
+  el.innerHTML = `<div class="big">${h.fatal ? 'FATAL! ' : ''}${esc(z.label)}</div><div class="sub" style="margin-bottom:6px">${esc(pl.name)} &middot; ${h.speed} m/s</div>
     <div class="ln"><span>Throws</span><span>+${h.throwPts}</span></div><div class="ln"><span>${esc(z.label)}</span><span>+${h.zonePts}</span></div><div class="ln"><span>Impact speed</span><span>+${h.speedPts}</span></div>
     ${h.bonuses.map((b) => `<div class="ln"><span>${esc(b[0])}</span><span>+${b[1]}</span></div>`).join('')}<div class="tot">${h.points} points</div>`;
   el.classList.remove('hidden');
   clearTimeout(showHit.t); showHit.t = setTimeout(() => el.classList.add('hidden'), h.fatal ? 5200 : 3800);
-  if (h.first) setTimeout(() => toast('First blood! Everyone else has 3 throws left'), 1500);
+  if (h.first) setTimeout(() => toast('First hit. Everyone else: 3 throws left'), 1500);
 }
 
 function toast(html) {
@@ -410,10 +411,10 @@ function drawHud() {
   $('#scores').innerHTML = `<div class="hd">Hole ${s.hole + 1}/${s.settings.holes} &middot; round ${s.cycle + 1}</div>` + order.map((p) => `<div class="r ${p.id === s.turn ? 'turn' : ''} ${p.id === app.myId ? 'me' : ''}"><span class="dot" style="background:${p.color}"></span><span class="n">${p.id === s.turn ? '&#9656; ' : ''}${esc(p.name)}</span><span class="sub">${p.hit ? '&#129420;' : p.done ? '&#10006;' : p.throws + (p.finalTurns !== null ? ` (${p.finalTurns} left)` : '')}</span><b>${p.total}</b></div>`).join('');
   const tp = s.turn && P(s.turn), me = meP();
   let b = '';
-  if (s.phase === 'turn' && tp) b = s.turn === app.myId ? `Your throw<small>Throw ${tp.throws + 1}${tp.finalTurns !== null ? ` &middot; ${tp.finalTurns} left to find a deer` : ''}</small>` : `Watching ${esc(tp.name)}<small>You see what they see</small>`;
+  if (s.phase === 'turn' && tp) b = s.turn === app.myId ? `Your throw<small>Throw ${tp.throws + 1}${tp.finalTurns !== null ? ` &middot; ${tp.finalTurns} left` : ''}</small>` : `${esc(tp.name)}'s throw`;
   else if (s.phase === 'intro') b = `Hole ${s.hole + 1}<small>${THEMES[s.settings.theme].name}</small>`;
-  else if (s.phase === 'cycle') b = 'The deer are moving';
-  else if (s.phase === 'flight' && tp) b = s.turn === app.myId ? 'Your disc' : esc(tp.name) + ' is airborne';
+  else if (s.phase === 'cycle') b = 'Deer moving';
+  else if (s.phase === 'flight' && tp) b = s.turn === app.myId ? '' : esc(tp.name);
   $('#banner').innerHTML = b;
   $('#windText').innerHTML = `Wind<br><b>${s.wind.speed.toFixed(1)} m/s</b>`;
   if (me) {
@@ -432,7 +433,7 @@ function drawDisc() {
   const d = DISCS[pl.bag[Math.min(idx, pl.bag.length - 1)]];
   $('#disc').innerHTML = `<div class="nm" style="color:${d.color}">${esc(d.name)} <span class="sub">${d.type}</span></div>
     <div class="st"><span><b>${d.speed}</b>speed</span><span><b>${d.glide}</b>glide</span><span><b>${d.turn}</b>turn</span><span><b>${d.fade}</b>fade</span></div>
-    <div class="pips">${pl.bag.map((id, i) => `<span class="pip ${i === idx ? 'on' : ''}" style="background:${DISCS[id].color}"></span>`).join('')}</div>${mine ? '<div class="sub">Wheel changes disc</div>' : ''}`;
+    <div class="pips">${pl.bag.map((id, i) => `<span class="pip ${i === idx ? 'on' : ''}" style="background:${DISCS[id].color}"></span>`).join('')}</div>`;
 }
 
 function scoreTable(s, holeCol) {
@@ -444,7 +445,7 @@ function showHoleEnd() {
   const s = app.state;
   if (document.pointerLockElement) document.exitPointerLock();
   $('#modal').classList.remove('hidden');
-  $('#modal').innerHTML = `<div class="card"><h2>Hole ${s.hole + 1} complete</h2>${scoreTable(s, true)}<p>Next hole: last place throws first.</p><div class="row">${app.isHost ? '<button id="next">Next hole</button>' : '<span class="sub">Waiting for the host...</span>'}</div></div>`;
+  $('#modal').innerHTML = `<div class="card"><h2>Hole ${s.hole + 1} complete</h2>${scoreTable(s, true)}<div class="row">${app.isHost ? '<button id="next">Next hole</button>' : '<span class="sub">Waiting for host</span>'}</div></div>`;
   on('#next', () => { $('#next').disabled = true; send({ t: 'next' }); });
   updateGrab();
 }
@@ -459,8 +460,8 @@ async function finishGame(m) {
   sound.sfx('ding');
   const win = P(m.ranking[0]);
   $('#modal').classList.remove('hidden');
-  $('#modal').innerHTML = `<div class="card"><h2>${rank === 0 ? 'You win the hunt!' : esc(win.name) + ' wins the hunt'}</h2>${scoreTable(s, true)}
-    <p>You finished ${['1st', '2nd', '3rd', '4th', '5th', '6th'][rank]} and earned <span class="pts">${award}</span> shop points. You now have <span class="pts">${profile.points}</span>.</p>
+  $('#modal').innerHTML = `<div class="card"><h2>${rank === 0 ? 'You win' : esc(win.name) + ' wins'}</h2>${scoreTable(s, true)}
+    <p>${['1st', '2nd', '3rd', '4th', '5th', '6th'][rank]} place: <span class="pts">+${award}</span> pts (<span class="pts">${profile.points}</span> total)</p>
     <div class="row"><button id="done">Main menu</button><button class="ghost" id="shop">Shop</button></div></div>`;
   on('#done', () => { exitGame(); showMenu(); });
   on('#shop', () => { exitGame(); showShop(); });
@@ -505,7 +506,7 @@ function frame(now) {
     const wf = -Math.sin(yaw) * wx - Math.cos(yaw) * wz, wr = Math.cos(yaw) * wx - Math.sin(yaw) * wz;
     $('#windArrow').style.transform = `rotate(${Math.atan2(wr, wf) - Math.PI / 2}rad)`;
     const a = controls.aim;
-    $('#stance').innerHTML = myTurn() ? `Hold <kbd>LMB</kbd>, pull back, flick forward<br>Hold <kbd>RMB</kbd> to lean and crouch<br>Crouch ${Math.round(a.crouch * 100)}% &middot; Lean ${a.lean > 0.05 ? 'right' : a.lean < -0.05 ? 'left' : 'none'}` : '';
+    $('#stance').innerHTML = myTurn() ? `<kbd>LMB</kbd> pull back, flick forward<br><kbd>RMB</kbd> lean / crouch &middot; <kbd>Wheel</kbd> disc<br>Crouch ${Math.round(a.crouch * 100)}% &middot; Lean ${Math.round(a.lean * 100)}%` : '';
     $('#stance').style.display = myTurn() ? 'block' : 'none';
     $('#crosshair').style.display = myTurn() ? 'block' : 'none';
   } else if (view.world) {

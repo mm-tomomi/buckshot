@@ -37,7 +37,7 @@ export function shopItems(p) {
     items.push({ key: 'disc:' + d.id, group: 'Discs', title: `${d.name} (${d.type})`, desc: `${d.speed} / ${d.glide} / ${d.turn} / ${d.fade}. ${d.desc}`, price: d.price, owned: p.discs.includes(d.id) });
   }
   const sn = SENSE_LEVELS[p.senseLvl + 1];
-  items.push({ key: 'sense', group: 'Skills', title: `Deer Sense level ${p.senseLvl + 2}`, desc: sn ? `Range ${sn.range} m, ${sn.uses} use${sn.uses > 1 ? 's' : ''} per hole.` : 'Fully trained.', price: sn ? sn.price : 0, owned: !sn, now: `Now: ${SENSE_LEVELS[p.senseLvl].range} m, ${SENSE_LEVELS[p.senseLvl].uses} per hole` });
+  items.push({ key: 'sense', group: 'Skills', title: `Deer Sense level ${p.senseLvl + 2}`, desc: sn ? `Range ${sn.range} m, ${sn.uses} use${sn.uses > 1 ? 's' : ''} per hole.` : 'Max level.', price: sn ? sn.price : 0, owned: !sn, now: `Now: ${SENSE_LEVELS[p.senseLvl].range} m, ${SENSE_LEVELS[p.senseLvl].uses} per hole` });
   for (const k of ['call', 'bait']) {
     const t = TOOLS[k], lvl = p[k + 'Lvl'], nx = t.levels[lvl + 1];
     items.push({ key: k, group: 'Tools', title: nx ? `${t.name}: ${nx.uses} per hole` : t.name, desc: t.desc + ` Key: ${t.key}.`, price: nx ? nx.price : 0, owned: !nx, now: lvl ? `Now: ${t.levels[lvl].uses} per hole` : 'Not owned' });
