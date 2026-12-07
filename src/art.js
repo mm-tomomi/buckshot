@@ -1,0 +1,161 @@
+// Procedural artwork drawn on 2D canvases: disc stamps, surface textures and HUD icons.
+// No image files. The same disc art is used in the shop, the HUD and on the 3D disc.
+import { mulberry32 } from './util.js';
+
+function canvas(w, h = w) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+const TAU = Math.PI * 2;
+
+const DESIGNS = {
+  buster(c, R) { // sunburst and antlers
+    for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#ff7a1a' : '#b8300c'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, (i / 16) * TAU, ((i + 1) / 16) * TAU); c.fill(); }
+    c.fillStyle = '#2a1206'; c.beginPath(); c.arc(0, 0, R * 0.42, 0, TAU); c.fill();
+    c.strokeStyle = '#ffe2b0'; c.lineWidth = R * 0.06; c.lineCap = 'round';
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * R * 0.05, R * 0.2); c.lineTo(s * R * 0.2, -R * 0.25); c.moveTo(s * R * 0.12, 0); c.lineTo(s * R * 0.3, -R * 0.05); c.moveTo(s * R * 0.17, -R * 0.14); c.lineTo(s * R * 0.05, -R * 0.3); c.stroke(); }
+  },
+  trailmix(c, R) { // scattered trail mix
+    c.fillStyle = '#2f7fd8'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    const r = mulberry32(7), cols = ['#f2d28a', '#8a5a30', '#d83a2a', '#ffd23a', '#3aa85a'];
+    for (let i = 0; i < 46; i++) { c.fillStyle = cols[i % 5]; c.beginPath(); c.ellipse((r() - 0.5) * 1.8 * R, (r() - 0.5) * 1.8 * R, R * 0.09, R * 0.06, r() * 3, 0, TAU); c.fill(); }
+  },
+  hookshot(c, R) { // spiral
+    c.fillStyle = '#7a2fd0'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.strokeStyle = '#f0dcff'; c.lineWidth = R * 0.1; c.lineCap = 'round'; c.beginPath();
+    for (let a = 0; a < 3.2 * TAU; a += 0.1) { const rr = (a / (3.2 * TAU)) * R * 0.85; const x = Math.cos(a) * rr, y = Math.sin(a) * rr; a ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke();
+  },
+  tapper(c, R) { // target with a hoof print
+    ['#ffd23a', '#ffffff', '#ffd23a', '#ffffff'].forEach((col, i) => { c.fillStyle = col; c.beginPath(); c.arc(0, 0, R * (1 - i * 0.22), 0, TAU); c.fill(); });
+    c.fillStyle = '#5a3a10';
+    for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * R * 0.09, 0, R * 0.08, R * 0.2, s * 0.25, 0, TAU); c.fill(); }
+  },
+  laser(c, R) {
+    c.fillStyle = '#16060c'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.strokeStyle = '#ff3a6a'; c.lineWidth = R * 0.035;
+    for (let i = -5; i <= 5; i++) { c.globalAlpha = 1 - Math.abs(i) * 0.15; c.beginPath(); c.moveTo(-R, i * R * 0.14); c.lineTo(R, i * R * 0.14); c.stroke(); }
+    c.globalAlpha = 1; c.fillStyle = '#fff'; c.beginPath(); c.arc(0, 0, R * 0.13, 0, TAU); c.fill();
+    c.strokeStyle = '#ff3a6a'; c.lineWidth = R * 0.06; c.beginPath(); c.arc(0, 0, R * 0.22, 0, TAU); c.stroke();
+  },
+  floaty(c, R) { // clouds
+    const g = c.createLinearGradient(0, -R, 0, R); g.addColorStop(0, '#3ad0c0'); g.addColorStop(1, '#bff5e8'); c.fillStyle = g; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.fillStyle = '#ffffff';
+    for (const [x, y, s] of [[-0.35, -0.3, 1], [0.35, 0.05, 1.2], [-0.2, 0.45, 0.9]]) for (const [dx, dy, rr] of [[0, 0, 0.2], [0.2, 0.03, 0.15], [-0.2, 0.04, 0.14], [0.05, -0.1, 0.15]]) { c.beginPath(); c.arc((x + dx * s) * R, (y + dy * s) * R, rr * s * R, 0, TAU); c.fill(); }
+  },
+  banana(c, R) {
+    c.fillStyle = '#fff1a0'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.fillStyle = '#ffd400'; c.strokeStyle = '#7a5200'; c.lineWidth = R * 0.05;
+    c.beginPath(); c.arc(0, -R * 0.25, R * 0.75, 0.25, Math.PI - 0.25); c.arc(0, -R * 0.6, R * 0.72, Math.PI - 0.5, 0.5, true); c.closePath(); c.fill(); c.stroke();
+  },
+  meathook(c, R) {
+    c.fillStyle = '#8a1414'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.strokeStyle = '#f2e6e6'; c.lineWidth = R * 0.13; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(R * 0.15, -R * 0.6); c.lineTo(R * 0.15, R * 0.1); c.arc(-R * 0.1, R * 0.1, R * 0.25, 0, Math.PI); c.lineTo(-R * 0.35, -R * 0.05); c.stroke();
+    c.lineWidth = R * 0.07; c.beginPath(); c.arc(R * 0.15, -R * 0.68, R * 0.09, 0, TAU); c.stroke();
+  },
+  roller(c, R) { // chequered ring
+    c.fillStyle = '#16c070'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    for (let i = 0; i < 24; i++) for (let j = 0; j < 2; j++) { c.fillStyle = (i + j) % 2 ? '#101010' : '#ffffff'; c.beginPath(); c.arc(0, 0, R * (0.8 - j * 0.16), (i / 24) * TAU, ((i + 1) / 24) * TAU); c.arc(0, 0, R * (0.64 - j * 0.16), ((i + 1) / 24) * TAU, (i / 24) * TAU, true); c.fill(); }
+  },
+  brick(c, R) {
+    c.fillStyle = '#b8b0a8'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.fillStyle = '#8a4a3a'; const bh = R * 0.24, bw = R * 0.5;
+    for (let row = -5; row <= 5; row++) for (let col = -3; col <= 3; col++) c.fillRect(col * bw + (row % 2 ? bw / 2 : 0) + 2, row * bh + 2, bw - 4, bh - 4);
+  },
+  ranger(c, R) { // star
+    c.fillStyle = '#f6f6f2'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.strokeStyle = '#1c2f6a'; c.lineWidth = R * 0.1; c.beginPath(); c.arc(0, 0, R * 0.72, 0, TAU); c.stroke();
+    c.fillStyle = '#e8b020'; c.beginPath();
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU - Math.PI / 2, rr = R * (i % 2 ? 0.24 : 0.56); c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    c.closePath(); c.fill();
+  },
+};
+
+const artCache = new Map();
+export function discArt(disc, size = 128) {
+  const key = disc.id + ':' + size;
+  if (artCache.has(key)) return artCache.get(key);
+  const cv = canvas(size), c = cv.getContext('2d'), R = size / 2 - 2;
+  c.translate(size / 2, size / 2);
+  c.save(); c.beginPath(); c.arc(0, 0, R, 0, TAU); c.clip();
+  (DESIGNS[disc.id] || ((cc) => { cc.fillStyle = disc.color; cc.fillRect(-R, -R, 2 * R, 2 * R); }))(c, R);
+  // Flight plate shading and rim
+  const g = c.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R);
+  g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.3)');
+  c.fillStyle = g; c.fillRect(-R, -R, 2 * R, 2 * R);
+  c.restore();
+  c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = Math.max(2, size * 0.035); c.beginPath(); c.arc(0, 0, R - c.lineWidth / 2, 0, TAU); c.stroke();
+  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, R * 0.86, 0, TAU); c.stroke();
+  artCache.set(key, cv);
+  return cv;
+}
+const urlCache = new Map();
+export function discArtUrl(disc, size = 128) {
+  const key = disc.id + ':' + size;
+  if (!urlCache.has(key)) urlCache.set(key, discArt(disc, size).toDataURL());
+  return urlCache.get(key);
+}
+
+// ---- Surface textures (greyscale-ish, multiplied with vertex colours) ----
+export function groundTexture() {
+  const s = 128, cv = canvas(s), c = cv.getContext('2d'), r = mulberry32(11);
+  c.fillStyle = '#d8d8d8'; c.fillRect(0, 0, s, s);
+  for (let i = 0; i < 900; i++) {
+    const x = r() * s, y = r() * s, l = 2 + r() * 5, v = 150 + Math.floor(r() * 105);
+    c.strokeStyle = `rgb(${v},${v},${v})`; c.lineWidth = 1; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - 0.5) * 3, y - l); c.stroke();
+  }
+  for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255,255,255,${0.1 + r() * 0.2})`; c.fillRect(Math.floor(r() * s), Math.floor(r() * s), 2, 2); }
+  return cv;
+}
+// Left half: bark. Right half: leaves.
+export function treeAtlas() {
+  const cv = canvas(256, 128), c = cv.getContext('2d'), r = mulberry32(23);
+  c.fillStyle = '#d0d0d0'; c.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 70; i++) { const x = r() * 128, v = 110 + Math.floor(r() * 120); c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(x, r() * 128, 2 + r() * 3, 10 + r() * 50); }
+  for (let i = 0; i < 12; i++) { c.fillStyle = 'rgba(40,40,40,0.5)'; c.beginPath(); c.ellipse(r() * 128, r() * 128, 3, 5, 0, 0, TAU); c.fill(); }
+  c.fillStyle = '#c4c4c4'; c.fillRect(128, 0, 128, 128);
+  for (let i = 0; i < 260; i++) {
+    const x = 128 + r() * 128, y = r() * 128, v = 150 + Math.floor(r() * 105);
+    c.fillStyle = `rgb(${v},${v},${v})`; c.beginPath(); c.ellipse(x, y, 3 + r() * 5, 2 + r() * 3, r() * 3, 0, TAU); c.fill();
+  }
+  // keep the halves from bleeding into each other at the seam
+  c.fillStyle = '#d0d0d0'; c.fillRect(124, 0, 4, 128); c.fillStyle = '#c4c4c4'; c.fillRect(128, 0, 4, 128);
+  return cv;
+}
+export function rockTexture() {
+  const s = 128, cv = canvas(s), c = cv.getContext('2d'), r = mulberry32(31);
+  c.fillStyle = '#cfcfcf'; c.fillRect(0, 0, s, s);
+  for (let i = 0; i < 500; i++) { const v = 130 + Math.floor(r() * 125); c.fillStyle = `rgb(${v},${v},${v})`; c.fillRect(r() * s, r() * s, 1 + r() * 4, 1 + r() * 4); }
+  c.strokeStyle = 'rgba(50,50,50,0.6)'; c.lineWidth = 1.5;
+  for (let i = 0; i < 7; i++) { let x = r() * s, y = r() * s; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 5; k++) { x += (r() - 0.5) * 30; y += (r() - 0.5) * 30; c.lineTo(x, y); } c.stroke(); }
+  return cv;
+}
+export function waterTexture() {
+  const s = 128, cv = canvas(s), c = cv.getContext('2d'), r = mulberry32(41);
+  c.fillStyle = '#d6d6d6'; c.fillRect(0, 0, s, s);
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 2; c.lineCap = 'round';
+  for (let i = 0; i < 26; i++) { const x = r() * s, y = r() * s, w = 8 + r() * 18; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + w / 2, y - 3, x + w, y); c.stroke(); }
+  return cv;
+}
+// Cloven hoof print, pointing up the canvas.
+export function trackTexture() {
+  const s = 64, cv = canvas(s), c = cv.getContext('2d');
+  c.fillStyle = '#17100a';
+  for (const sx of [-1, 1]) {
+    c.beginPath(); c.moveTo(32 + sx * 3, 56); c.bezierCurveTo(32 + sx * 24, 50, 32 + sx * 20, 18, 32 + sx * 5, 6); c.bezierCurveTo(32 + sx * 2, 22, 32 + sx * 2, 40, 32 + sx * 3, 56); c.fill();
+  }
+  return cv;
+}
+export function furTexture() {
+  const s = 64, cv = canvas(s), c = cv.getContext('2d'), r = mulberry32(51);
+  c.fillStyle = '#e0e0e0'; c.fillRect(0, 0, s, s);
+  for (let i = 0; i < 300; i++) { const v = 170 + Math.floor(r() * 85); c.strokeStyle = `rgb(${v},${v},${v})`; const x = r() * s, y = r() * s; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 3, y + 1); c.stroke(); }
+  return cv;
+}
+
+// ---- HUD icons (inline SVG) ----
+export const ICONS = {
+  sense: '<svg viewBox="0 0 48 48"><path d="M4 26c6-9 13-13 20-13s14 4 20 13c-6 9-13 13-20 13S10 35 4 26z" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="24" cy="26" r="6.5" fill="#ff3030"/><path d="M17 12l-4-8m4 8l-7-3M31 12l4-8m-4 8l7-3" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
+  call: '<svg viewBox="0 0 48 48"><path d="M6 20h8l16-9v26l-16-9H6z" fill="currentColor"/><path d="M35 17c3 3 3 11 0 14M40 12c6 6 6 18 0 24" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></svg>',
+  bait: '<svg viewBox="0 0 48 48"><path d="M24 15c-6-5-16-2-16 9 0 9 7 17 12 17 2 0 3-1 4-1s2 1 4 1c5 0 12-8 12-17 0-11-10-14-16-9z" fill="currentColor"/><path d="M24 15c0-5 2-8 6-10" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M27 9c4-3 8-2 9 0-3 3-7 3-9 0z" fill="#7ad04a"/></svg>',
+  deer: '<svg viewBox="0 0 48 48"><path d="M18 22l-3-9m3 9l-8-5m8 5c2-2 10-2 12 0m0 0l3-9m-3 9l8-5" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/><path d="M16 22c0 10 3 20 8 20s8-10 8-20z" fill="currentColor"/></svg>',
+  wind: '<svg viewBox="0 0 48 48"><path d="M24 4l12 34-12-7-12 7z" fill="currentColor"/></svg>',
+};

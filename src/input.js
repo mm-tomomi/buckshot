@@ -64,7 +64,10 @@ export class Controls {
       if (this.hist.length > 40) this.hist.shift();
       if (this.pull > this.maxPull) { this.maxPull = this.pull; this.sideAtMax = this.side; }
       a.pull = clamp(Math.max(this.pull, 0) / PULL_MAX, 0, 1);
-      this.cb.onPower && this.cb.onPower(clamp(this.maxPull / PULL_MAX, 0, 1), true);
+      // Live stroke angle for the HUD: while pulling it mirrors the pull line, while flicking it is the flick line.
+      const fwd = this.pull < this.maxPull - 12;
+      const ang = fwd ? Math.atan2(this.side - this.sideAtMax, this.maxPull - this.pull) : Math.atan2(-this.side, Math.max(this.pull, 20));
+      this.cb.onPower && this.cb.onPower(clamp(this.maxPull / PULL_MAX, 0, 1), true, clamp(ang / 0.5, -1, 1));
       if (this.maxPull > 30 && this.pull <= 0) this.release(now);
       return;
     }
@@ -85,13 +88,11 @@ export class Controls {
     const v = (ref[1] - this.pull) / dtm;
     const flick = clamp(v / FLICK_REF, 0.12, 1), pullF = clamp(this.maxPull / PULL_MAX, 0, 1);
     const power = pullF * (0.45 + 0.55 * flick);
-    // Curve from the drag angles: a flick that drifts right banks right (anhyzer), and
-    // pulling back off to one side adds to it.
+    // Curve from the angle of the forward stroke: bottom-left to top-right banks right.
     const angFlick = Math.atan2(this.side - this.sideAtMax, this.maxPull);
-    const angPull = Math.atan2(this.sideAtMax, this.maxPull);
-    const bank = clamp((angFlick - 0.5 * angPull) / 0.7, -1, 1);
+    const bank = clamp(angFlick / 0.5, -1, 1);
     const a = this.aim;
-    const out = { yaw: a.yaw - angFlick * 0.12, pitch: a.pitch, power, bank, crouch: a.crouch, lean: a.lean, disc: a.disc };
+    const out = { yaw: a.yaw, pitch: a.pitch, power, bank, crouch: a.crouch, lean: a.lean, disc: a.disc };
     this.charging = false; a.pull = 0;
     this.cb.onPower && this.cb.onPower(0, false);
     this.cb.onThrow && this.cb.onThrow(out);

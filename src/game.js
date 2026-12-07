@@ -53,8 +53,8 @@ export class Game {
       p.callLeft = TOOLS.call.levels[p.callLvl].uses;
       p.baitLeft = TOOLS.bait.levels[p.baitLvl].uses;
     });
-    // Deer: between one and two per player, 100-1000 m out, mostly 400-700 m.
-    const count = n + Math.floor(rng() * (n + 1));
+    // Deer: three to five per player, 100-1000 m out, mostly 400-700 m.
+    const count = 3 * n + Math.floor(rng() * (2 * n + 1));
     s.deer = [];
     for (let d = 0; d < count; d++) {
       let x = 0, z = 0;
@@ -62,7 +62,7 @@ export class Game {
         const dist = rng() < 0.65 ? 400 + rng() * 300 : 100 + rng() * 900;
         const a = rng() * Math.PI * 2;
         x = Math.cos(a) * dist; z = Math.sin(a) * dist;
-        if (this.world.isLand(x, z, 0.6) && s.deer.every((o) => Math.hypot(o.x - x, o.z - z) > 70)) break;
+        if (this.world.isLand(x, z, 0.6) && s.deer.every((o) => Math.hypot(o.x - x, o.z - z) > 50)) break;
       }
       const l = this.world.nearestLand(x, z);
       s.deer.push({ id: d, x: l.x, z: l.z, yaw: rng() * 6.28, buck: rng() < 0.5, alive: true, wounded: false, scared: null });

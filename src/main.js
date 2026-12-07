@@ -6,19 +6,23 @@ import { Game } from './game.js';
 import { HostNet, ClientNet, makeCode } from './net.js';
 import { generateWorld } from './world.js';
 import { store, newProfile, loadout, shopItems, buy, loadPrefs, savePrefs } from './profile.js';
-import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS } from './data.js';
-import { angDiff, escapeHtml as esc, lerp } from './util.js';
+import { DISCS, THEMES, THEME_IDS, HOLE_OPTIONS, PLAYER_COLORS, SENSE_LEVELS, TOOLS, ZONES, gameAward, MAX_THROWS, FINAL_TURNS } from './data.js';
+import { angDiff, escapeHtml as esc, lerp, clamp } from './util.js';
+import { discArtUrl, ICONS } from './art.js';
+import { Jukebox, parseYouTube } from './music.js';
 
 const $ = (s) => document.querySelector(s);
 const prefs = loadPrefs();
 const sound = new Sound(prefs);
 const view = new View($('#gl'), $('#overlay'));
+const jukebox = new Jukebox(prefs, sound, $('#jukebox'));
+$('#windArrow').innerHTML = ICONS.wind;
 let profile = null;
 
 const app = {
   inGame: false, isHost: false, online: false, myId: 'p0', net: null, game: null, lobby: null,
   state: null, pending: null, sentThrow: false, remote: null, shown: null, lastTurn: null,
-  lastAimSent: 0, myHits: 0, myFatal: 0, cpuN: 0,
+  lastAimSent: 0, myHits: 0, myFatal: 0, cpuN: 0, paths: {},
 };
 
 const controls = new Controls($('#gl'), prefs, {
@@ -27,14 +31,14 @@ const controls = new Controls($('#gl'), prefs, {
     app.sentThrow = true; controls.enabled = false;
     send({ t: 'throw', a });
   },
-  onPower: (p, on) => { $('#power').style.display = on ? 'block' : 'none'; $('#powerFill').style.height = Math.round(p * 100) + '%'; },
+  onPower: (p, on, ang = 0) => { const el = $('#power'); el.style.display = on ? 'block' : 'none'; el.style.transform = `rotate(${ang * 28}deg)`; $('#powerFill').style.height = Math.round(p * 100) + '%'; },
   onDisc: () => { sound.sfx('click'); drawDisc(); },
   onSense: () => { const me = meP(); if (me && me.senseLeft > 0) send({ t: 'sense' });  },
   onTool: (kind) => { const me = meP(); if (me && me[kind + 'Left'] > 0) send({ t: 'tool', kind });  },
   onScores: () => {},
 });
 window.addEventListener('resize', () => view.resize());
-window.addEventListener('pointerdown', () => sound.unlock(), { once: false });
+window.addEventListener('pointerdown', () => { sound.unlock(); if (jukebox.items.length && !jukebox.wanted) jukebox.start(); });
 document.addEventListener('pointerlockchange', updateGrab);
 
 const meP = () => app.state && app.state.players.find((p) => p.id === app.myId);
@@ -48,7 +52,7 @@ function on(sel, fn, ev = 'click') { const el = $(sel); if (el) el.addEventListe
 async function showProfiles() {
   const list = await store.list();
   screen(`
-    <h1>BuckShot</h1>
+    <h1>${ICONS.deer}BuckShot</h1>
     <h3>Profile</h3>
     <div class="list">${list.map((p) => `<div class="item"><b class="grow">${esc(p.name)}</b><span class="sub"><span class="pts">${p.points}</span> pts</span><button class="small" data-id="${p.id}">Play</button></div>`).join('')}</div>
     <h3>New profile</h3>
@@ -64,7 +68,7 @@ function afterProfile() {
 
 function showMenu() {
   screen(`
-    <h1>BuckShot</h1><div class="tag"><b>${esc(profile.name)}</b> &middot; <span class="pts">${profile.points}</span> pts</div>
+    <h1>${ICONS.deer}BuckShot</h1><div class="tag"><b>${esc(profile.name)}</b> &middot; <span class="pts">${profile.points}</span> pts</div>
     <div class="col">
       <button id="m-solo">Single player</button>
       <button id="m-host">Host online</button>
@@ -93,7 +97,9 @@ function showHelp() {
       <tr><td>Goal</td><td>Hit a deer in the fewest throws. You throw from where your disc stops.</td></tr>
       <tr><td>Deer</td><td>Move after each round: into the wind, away from near misses, toward calls and bait.</td></tr>
       <tr><td>Penalty</td><td>Water or stuck in a tree: +2 throws.</td></tr>
-      <tr><td>First hit</td><td>Everyone else gets 3 more throws.</td></tr>
+      <tr><td>First hit</td><td>3 rounds remain for everyone else.</td></tr>
+      <tr><td>Tracks</td><td>Hoof prints show where deer moved. They fade after 3 rounds.</td></tr>
+      <tr><td>Calls</td><td>Deer call when they move. Listen for the direction.</td></tr>
       <tr><td>Fatal</td><td>Fast hit to the head, neck or vitals. That deer is gone.</td></tr>
       <tr><td>Points</td><td>Fewer throws, hit zone, impact speed, trick shots.</td></tr>
     </table>
@@ -102,23 +108,35 @@ function showHelp() {
 }
 
 function showSettings() {
-  const sl = (k, label, max = 1) => `<div><div class="row between"><span>${label}</span><span class="sub" id="v-${k}">${Math.round((prefs[k] / max) * 100)}%</span></div><input type="range" id="r-${k}" min="0" max="${max}" step="0.01" value="${prefs[k]}"></div>`;
-  screen(`<h2>Settings</h2><div class="col">${sl('ambience', 'Forest ambience')}${sl('music', 'Music')}${sl('sfx', 'Sound effects')}
+  const sl = (k, label) => `<div><div class="row between"><span>${label}</span><span class="sub" id="v-${k}">${Math.round(prefs[k] * 100)}%</span></div><input type="range" id="r-${k}" min="0" max="1" step="0.01" value="${prefs[k]}"></div>`;
+  screen(`<h2>Settings</h2><div class="col">${sl('ambience', 'Ambience')}${sl('music', 'Music')}${sl('sfx', 'Effects')}
     <div><div class="row between"><span>Mouse sensitivity</span><span class="sub" id="v-sens">${prefs.sens.toFixed(2)}x</span></div><input type="range" id="r-sens" min="0.3" max="2.5" step="0.05" value="${prefs.sens}"></div>
+    <div><h3>YouTube playlist</h3>
+      <textarea id="yt-urls" rows="4" placeholder="Video or playlist links, one per line">${esc((prefs.playlist || []).join('\n'))}</textarea>
+      <div class="row" style="margin-top:8px"><button class="small" id="yt-save">Save and play</button><button class="ghost small" id="yt-clear">Built-in music</button><span class="sub" id="yt-msg"></span></div></div>
     <div class="row"><button id="back">Done</button></div></div>`);
   for (const k of ['ambience', 'music', 'sfx', 'sens']) on('#r-' + k, (e) => {
-    prefs[k] = +e.target.value; savePrefs(prefs); sound.applyVolumes();
+    prefs[k] = +e.target.value; savePrefs(prefs); sound.applyVolumes(); jukebox.volume();
     $('#v-' + k).textContent = k === 'sens' ? prefs.sens.toFixed(2) + 'x' : Math.round(prefs[k] * 100) + '%';
   }, 'input');
+  on('#yt-save', () => {
+    const lines = $('#yt-urls').value.split(/\s+/).filter(Boolean), good = lines.filter(parseYouTube);
+    prefs.playlist = good; savePrefs(prefs); jukebox.setUrls(good);
+    if (good.length) { jukebox.wanted = false; jukebox.start(); }
+    $('#yt-msg').textContent = `${good.length} saved` + (lines.length > good.length ? `, ${lines.length - good.length} not recognised` : '');
+  });
+  on('#yt-clear', () => { prefs.playlist = []; savePrefs(prefs); jukebox.setUrls([]); $('#yt-urls').value = ''; $('#yt-msg').textContent = ''; });
   on('#back', showMenu);
 }
 
 function showShop() {
-  const items = shopItems(profile), groups = [...new Set(items.map((i) => i.group))];
+  const items = shopItems(profile).filter((i) => i.group !== 'Discs'), groups = [...new Set(items.map((i) => i.group))];
+  const discs = Object.values(DISCS).sort((a, b) => a.price - b.price);
   screen(`<div class="row between"><h2>Shop</h2><div><span class="pts">${profile.points}</span> pts</div></div>
-    ${groups.map((g) => `<h3>${g}</h3><div class="list">${items.filter((i) => i.group === g).map((i) => `<div class="item"><div class="grow"><b>${esc(i.title)}</b><div class="sub">${esc(i.desc)}${i.now ? ' ' + esc(i.now) + '.' : ''}</div></div>${i.owned ? '<span class="sub">Owned</span>' : `<button class="small" data-buy="${i.key}" ${profile.points < i.price ? 'disabled' : ''}>${i.price} pts</button>`}</div>`).join('')}</div>`).join('')}
-    <h3>Bag</h3><p>${profile.discs.map((id) => esc(DISCS[id].name)).join(', ')}</p>
-    <div class="row"><button id="back">Back</button></div>`);
+    <h3>Discs &middot; speed / glide / turn / fade</h3>
+    <div class="shopgrid">${discs.map((d) => { const own = profile.discs.includes(d.id); return `<div class="dcard ${own ? 'owned' : ''}"><img src="${discArtUrl(d, 192)}" alt=""><div class="nm">${esc(d.name)}</div><div class="sub" style="min-height:0">${d.type}</div><span class="fn"><b>${d.speed}</b><b>${d.glide}</b><b>${d.turn}</b><b>${d.fade}</b></span><div class="sub">${esc(d.desc)}</div>${own ? '<span class="pts">In bag</span>' : `<button class="small" data-buy="disc:${d.id}" ${profile.points < d.price ? 'disabled' : ''}>${d.price} pts</button>`}</div>`; }).join('')}</div>
+    ${groups.map((g) => `<h3>${g}</h3><div class="list">${items.filter((i) => i.group === g).map((i) => `<div class="item"><div style="width:34px;height:34px;flex:none">${ICONS[i.key] || ''}</div><div class="grow"><b>${esc(i.title)}</b><div class="sub">${esc(i.desc)}${i.now ? ' ' + esc(i.now) + '.' : ''}</div></div>${i.owned ? '<span class="sub">Owned</span>' : `<button class="small" data-buy="${i.key}" ${profile.points < i.price ? 'disabled' : ''}>${i.price} pts</button>`}</div>`).join('')}</div>`).join('')}
+    <div class="row" style="margin-top:16px"><button id="back">Back</button></div>`);
   document.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', async () => { if (buy(profile, b.dataset.buy)) { sound.sfx('ding'); await store.save(profile); showShop(); } }));
   on('#back', showMenu);
 }
@@ -288,6 +306,12 @@ function handle(m) {
       applyState(m.state);
       view.moveDeer(m.moved);
       sound.sfx('hoof');
+      // Each deer calls from where it ends up. Nearest eight, spread over the move.
+      const cp = view.camera.position;
+      m.moved.map((mv) => [Math.hypot(mv.tx - cp.x, mv.tz - cp.z), mv]).sort((a, b) => a[0] - b[0]).slice(0, 8).forEach(([, mv], i) => {
+        const d = m.state.deer.find((o) => o.id === mv.id);
+        sound.deerCall(mv.tx, view.world.heightAt(mv.tx, mv.tz) + 1.5, mv.tz, 0.4 + i * 0.33 + Math.random() * 0.2, d && d.buck);
+      });
       if (oldWind && (Math.abs(angDiff(oldWind.dir, m.state.wind.dir)) > 0.05 || oldWind.speed !== m.state.wind.speed)) toast('Wind changed');
       break;
     }
@@ -325,7 +349,8 @@ function loadHole(state) {
   const world = generateWorld(state.holeSeed, state.settings.theme);
   view.loadWorld(world);
   sound.setAmbience(world.theme.amb);
-  app.state = null; app.lastTurn = null; app.remote = null; app.shown = null;
+  app.state = null; app.lastTurn = null; app.remote = null; app.shown = null; app.paths = {};
+  buildMapImage(world);
   applyState(state);
   toast(`${state.deer.length} deer`);
 }
@@ -341,6 +366,7 @@ function applyState(s) {
     if (s.turn === app.myId) {
       controls.bagSize = pl.bag.length; controls.aim.disc = Math.min(controls.aim.disc, pl.bag.length - 1);
       controls.aim.pull = 0; sound.sfx('turn');
+      if (pl.finalTurns === 1) announce('Final round');
     } else app.shown = { yaw: (app.shown && app.shown.pid === s.turn ? app.shown.yaw : Math.atan2(pl.x, pl.z)), pitch: 0.05, crouch: 0, lean: 0, pull: 0, disc: 0, pid: s.turn };
   }
   controls.enabled = myTurn() && !app.sentThrow;
@@ -375,6 +401,10 @@ function startThrow(m) {
       }
     },
     onDone: () => {
+      const sm = m.traj.samples, pts = [];
+      for (let q = 0; q < sm.length; q += 30) pts.push(sm[q] / 50, sm[q + 2] / 50);
+      pts.push(sm[sm.length - 6] / 50, sm[sm.length - 4] / 50);
+      (app.paths[m.pid] || (app.paths[m.pid] = [])).push(pts);
       const r = m.res, who = mine ? '' : esc(pl.name) + ': ';
       if (r.outcome === 'water') { toast(`${who}Water +${r.penalty}`); sound.sfx('sad'); }
       else if (r.outcome === 'stuck') { toast(`${who}Stuck in tree +${r.penalty}`); sound.sfx('sad'); }
@@ -394,7 +424,11 @@ function showHit(pl, h) {
     ${h.bonuses.map((b) => `<div class="ln"><span>${esc(b[0])}</span><span>+${b[1]}</span></div>`).join('')}<div class="tot">${h.points} points</div>`;
   el.classList.remove('hidden');
   clearTimeout(showHit.t); showHit.t = setTimeout(() => el.classList.add('hidden'), h.fatal ? 5200 : 3800);
-  if (h.first) setTimeout(() => toast('First hit. Everyone else: 3 throws left'), 1500);
+  if (h.first) setTimeout(() => announce(FINAL_TURNS + ' rounds remaining'), 1500);
+}
+function announce(text) {
+  const el = $('#alert'); el.textContent = text;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
 }
 
 function toast(html) {
@@ -408,7 +442,10 @@ function updateGrab() { $('#grab').classList.toggle('hidden', !app.inGame || con
 function drawHud() {
   const s = app.state; if (!s) return;
   const order = s.order.map(P);
-  $('#scores').innerHTML = `<div class="hd">Hole ${s.hole + 1}/${s.settings.holes} &middot; round ${s.cycle + 1}</div>` + order.map((p) => `<div class="r ${p.id === s.turn ? 'turn' : ''} ${p.id === app.myId ? 'me' : ''}"><span class="dot" style="background:${p.color}"></span><span class="n">${p.id === s.turn ? '&#9656; ' : ''}${esc(p.name)}</span><span class="sub">${p.hit ? '&#129420;' : p.done ? '&#10006;' : p.throws + (p.finalTurns !== null ? ` (${p.finalTurns} left)` : '')}</span><b>${p.total}</b></div>`).join('');
+  $('#scores').innerHTML = `<div class="hd"><span>HOLE ${s.hole + 1}/${s.settings.holes}</span><span>ROUND ${s.cycle + 1}</span></div>` + order.map((p) => {
+    const st = p.hit ? ICONS.deer + p.hit.throws : p.done ? 'out' : `${p.throws} thr${p.finalTurns !== null ? ' &middot; ' + p.finalTurns + ' left' : ''}`;
+    return `<div class="sr ${p.id === s.turn ? 'turn' : ''} ${p.id === app.myId ? 'me' : ''}" style="--c:${p.color}"><span class="nm">${esc(p.name)}</span><span class="st">${st}</span><span class="tot">${p.total}</span></div>`;
+  }).join('');
   const tp = s.turn && P(s.turn), me = meP();
   let b = '';
   if (s.phase === 'turn' && tp) b = s.turn === app.myId ? `Your throw<small>Throw ${tp.throws + 1}${tp.finalTurns !== null ? ` &middot; ${tp.finalTurns} left` : ''}</small>` : `${esc(tp.name)}'s throw`;
@@ -416,11 +453,11 @@ function drawHud() {
   else if (s.phase === 'cycle') b = 'Deer moving';
   else if (s.phase === 'flight' && tp) b = s.turn === app.myId ? '' : esc(tp.name);
   $('#banner').innerHTML = b;
-  $('#windText').innerHTML = `Wind<br><b>${s.wind.speed.toFixed(1)} m/s</b>`;
+  $('#windText').innerHTML = `WIND<b>${s.wind.speed.toFixed(1)} m/s</b>`;
   if (me) {
     const sn = SENSE_LEVELS[me.senseLvl];
-    $('#tools').innerHTML = `<div class="${me.senseLeft ? '' : 'off'}"><kbd>Space</kbd> Deer sense x${me.senseLeft} <span class="sub">(${sn.range} m)</span></div>` +
-      (me.callLvl ? `<div class="${me.callLeft ? '' : 'off'}"><kbd>Q</kbd> Deer call x${me.callLeft}</div>` : '') + (me.baitLvl ? `<div class="${me.baitLeft ? '' : 'off'}"><kbd>E</kbd> Deer bait x${me.baitLeft}</div>` : '');
+    const tile = (icon, key, n, sub) => `<div class="ab ${n ? '' : 'off'}"><div class="ic">${ICONS[icon]}</div><span class="cnt">${n}</span><kbd>${key}</kbd><span class="lb">${sub}</span></div>`;
+    $('#abilities').innerHTML = tile('sense', 'SPACE', me.senseLeft, sn.range + ' m') + (me.callLvl ? tile('call', 'Q', me.callLeft, TOOLS.call.range + ' m') : '') + (me.baitLvl ? tile('bait', 'E', me.baitLeft, TOOLS.bait.range + ' m') : '');
   }
   drawDisc();
   updateGrab();
@@ -429,11 +466,67 @@ function drawDisc() {
   const s = app.state; if (!s) return;
   const mine = s.turn === app.myId || !s.turn, pl = mine ? meP() : P(s.turn);
   if (!pl) return;
-  const idx = mine ? controls.aim.disc : (app.remote && app.remote.pid === pl.id ? app.remote.disc | 0 : 0);
-  const d = DISCS[pl.bag[Math.min(idx, pl.bag.length - 1)]];
-  $('#disc').innerHTML = `<div class="nm" style="color:${d.color}">${esc(d.name)} <span class="sub">${d.type}</span></div>
-    <div class="st"><span><b>${d.speed}</b>speed</span><span><b>${d.glide}</b>glide</span><span><b>${d.turn}</b>turn</span><span><b>${d.fade}</b>fade</span></div>
-    <div class="pips">${pl.bag.map((id, i) => `<span class="pip ${i === idx ? 'on' : ''}" style="background:${DISCS[id].color}"></span>`).join('')}</div>`;
+  const idx = Math.min(mine ? controls.aim.disc : (app.remote && app.remote.pid === pl.id ? app.remote.disc | 0 : 0), pl.bag.length - 1);
+  const d = DISCS[pl.bag[idx]];
+  $('#disc').innerHTML = `<img class="art" src="${discArtUrl(d, 192)}" alt=""><div><div class="nm">${esc(d.name)}</div><div class="ty">${d.type}</div>
+    <div class="st"><span><b>${d.speed}</b>speed</span><span><b>${d.glide}</b>glide</span><span><b>${d.turn}</b>turn</span><span><b>${d.fade}</b>fade</span></div></div>
+    <div class="bag">${pl.bag.map((id, i) => `<img class="${i === idx ? 'on' : ''}" src="${discArtUrl(DISCS[id], 48)}" alt="">`).join('')}</div>`;
+}
+
+// ---------------------------------------------------------------- minimap
+const mm = { cv: $('#minimap'), img: null };
+function buildMapImage(world) {
+  const S = 500, R = 2000, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), id = c.createImageData(S, S), th = world.theme;
+  const rgb = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
+  const lo = rgb(th.ground[0]), hi = rgb(th.ground[2]), wt = rgb(th.water), dr = rgb(th.dirt || th.sand);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const x = -R + ((i + 0.5) / S) * 2 * R, z = -R + ((j + 0.5) / S) * 2 * R, k = (j * S + i) * 4;
+    if (x * x + z * z > R * R) continue;
+    const h = world.heightAt(x, z);
+    let col;
+    if (h < world.waterLevel) col = wt;
+    else {
+      const t = clamp((h - world.waterLevel) / 45, 0, 1);
+      col = [lerp(lo[0], hi[0], t), lerp(lo[1], hi[1], t), lerp(lo[2], hi[2], t)];
+      const tr = world.trailAt(x, z);
+      if (tr < 0.03) col = dr;
+    }
+    id.data[k] = col[0] * 0.8; id.data[k + 1] = col[1] * 0.8; id.data[k + 2] = col[2] * 0.8; id.data[k + 3] = 255;
+  }
+  c.putImageData(id, 0, 0);
+  mm.img = cv;
+}
+function drawMinimap(pov, yaw) {
+  const c = mm.cv.getContext('2d'), W = mm.cv.width, half = W / 2, RANGE = 320, k = half / RANGE, s = app.state;
+  c.clearRect(0, 0, W, W);
+  c.save();
+  c.beginPath(); c.arc(half, half, half, 0, 6.283); c.clip();
+  c.fillStyle = '#101810'; c.fillRect(0, 0, W, W);
+  c.translate(half, half); c.rotate(yaw); c.scale(k, k); c.translate(-pov.x, -pov.z);
+  if (mm.img) { c.imageSmoothingEnabled = true; c.drawImage(mm.img, -2000, -2000, 4000, 4000); }
+  c.strokeStyle = 'rgba(159,232,255,0.9)'; c.lineWidth = 3 / k; c.beginPath(); c.arc(0, 0, 2000, 0, 6.283); c.stroke();
+  // start clearing
+  c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 2 / k; c.beginPath(); c.arc(0, 0, 14, 0, 6.283); c.stroke();
+  // this player's throws, newest brightest
+  const paths = app.paths[pov.id] || [];
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  paths.forEach((pts, i) => {
+    const age = paths.length - 1 - i; if (age > 7) return;
+    c.strokeStyle = `rgba(255,255,255,${0.9 * Math.pow(0.62, age)})`; c.lineWidth = (age ? 2.5 : 3.5) / k;
+    c.beginPath(); for (let q = 0; q < pts.length; q += 2) q ? c.lineTo(pts[q], pts[q + 1]) : c.moveTo(pts[q], pts[q + 1]); c.stroke();
+    c.fillStyle = c.strokeStyle; c.beginPath(); c.arc(pts[0], pts[1], 3 / k, 0, 6.283); c.fill();
+  });
+  for (const l of s.lures || []) if (l.kind === 'bait') { c.fillStyle = '#e04030'; c.beginPath(); c.arc(l.x, l.z, 5 / k, 0, 6.283); c.fill(); }
+  for (const p of s.players) if (p.id !== pov.id) { c.fillStyle = p.color; c.strokeStyle = '#000'; c.lineWidth = 1.5 / k; c.beginPath(); c.arc(p.x, p.z, 6 / k, 0, 6.283); c.fill(); c.stroke(); }
+  c.restore();
+  // you, always pointing up
+  c.fillStyle = pov.color; c.strokeStyle = '#fff'; c.lineWidth = 3;
+  c.beginPath(); c.moveTo(half, half - 16); c.lineTo(half + 11, half + 12); c.lineTo(half, half + 5); c.lineTo(half - 11, half + 12); c.closePath(); c.fill(); c.stroke();
+  // north marker
+  const nx = half + Math.sin(yaw) * (half - 16), ny = half - Math.cos(yaw) * (half - 16);
+  c.fillStyle = 'rgba(0,0,0,0.6)'; c.beginPath(); c.arc(nx, ny, 13, 0, 6.283); c.fill();
+  c.fillStyle = '#ff6a4a'; c.font = '900 18px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx, ny + 1);
 }
 
 function scoreTable(s, holeCol) {
@@ -469,7 +562,7 @@ async function finishGame(m) {
 }
 
 // ---------------------------------------------------------------- frame loop
-let last = performance.now(), menuAng = 0;
+let last = performance.now(), menuAng = 0, frameN = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -504,7 +597,11 @@ function frame(now) {
     // Wind arrow relative to where the camera is looking: up = blowing the way you face.
     const yaw = view.camera.rotation.y, wx = Math.cos(s.wind.dir), wz = Math.sin(s.wind.dir);
     const wf = -Math.sin(yaw) * wx - Math.cos(yaw) * wz, wr = Math.cos(yaw) * wx - Math.sin(yaw) * wz;
-    $('#windArrow').style.transform = `rotate(${Math.atan2(wr, wf) - Math.PI / 2}rad)`;
+    $('#windArrow').style.transform = `rotate(${Math.atan2(wr, wf)}rad)`;
+    if (frameN++ % 2 === 0) {
+      const povP = (s.turn && P(s.turn)) || meP();
+      if (povP) drawMinimap(povP, view.camera.rotation.y);
+    }
     const a = controls.aim;
     $('#stance').innerHTML = myTurn() ? `<kbd>LMB</kbd> pull back, flick forward<br><kbd>RMB</kbd> lean / crouch &middot; <kbd>Wheel</kbd> disc<br>Crouch ${Math.round(a.crouch * 100)}% &middot; Lean ${Math.round(a.lean * 100)}%` : '';
     $('#stance').style.display = myTurn() ? 'block' : 'none';
@@ -517,6 +614,7 @@ function frame(now) {
     view.camera.lookAt(0, h + 6, 0);
     view.hand.visible = false;
   }
+  { const c = view.camera, r = c.rotation, cp = Math.cos(r.x); sound.listen(c.position.x, c.position.y, c.position.z, -Math.sin(r.y) * cp, Math.sin(r.x), -Math.cos(r.y) * cp); }
   view.update(dt);
 }
 

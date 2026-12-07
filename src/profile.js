@@ -54,6 +54,6 @@ export function buy(p, key) {
   return true;
 }
 
-const DEFAULT_PREFS = { ambience: 0.6, music: 0.25, sfx: 0.8, sens: 1 };
+const DEFAULT_PREFS = { ambience: 0.6, music: 0.25, sfx: 0.8, sens: 1, playlist: [] };
 export function loadPrefs() { try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch { return { ...DEFAULT_PREFS }; } }
 export function savePrefs(p) { localStorage.setItem(PREFS, JSON.stringify(p)); }

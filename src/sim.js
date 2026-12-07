@@ -1,19 +1,20 @@
 // Disc flight simulation. Pure and deterministic for a given seed: the host runs a
 // whole throw at once and sends the recorded path to everyone for playback.
 import { mulberry32, clamp } from './util.js';
-import { TREE_LIST, DEER, ZONES, WORLD_R } from './data.js';
+import { DEER, ZONES, WORLD_R } from './data.js';
+import { TREE_MODELS } from './trees.js';
 import { HASH_CELL, HASH_N } from './world.js';
 
 const G = 9.81, RHO = 1.2, AREA = 0.057, DT = 1 / 240, DISC_R = 0.11;
 const SAMPLE_EVERY = 8; // 30 Hz
 export const SAMPLE_DT = DT * SAMPLE_EVERY;
 const MAX_T = 26;
-const K_TURN = 0.11, K_FADE = 0.2;
+const K_TURN = 0.06, K_FADE = 0.042;
 
 export function discPhys(d) {
   return {
-    vmax: 17 + d.speed * 1.3,
-    cd0: 0.078 - d.speed * 0.0034,
+    vmax: 20 + d.speed * 2.1,
+    cd0: 0.074 - d.speed * 0.0033,
     cl0: 0.03 + d.glide * 0.016,
     cla: 1.25, cda: 2.3,
     turn: d.turn, fade: d.fade, mass: d.mass || 0.175,
@@ -41,7 +42,7 @@ export function makeThrow(world, pos, aim, disc, wind, seed) {
   const fx = -sy * Math.cos(hp), fy = Math.sin(hp), fz = -cy * Math.cos(hp);
   let nx = -fy * fx, ny = 1 - fy * fy, nz = -fy * fz;
   const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
-  const bank = clamp(aim.bank || 0, -1, 1) * 0.6 + lean * 0.3;
+  const bank = clamp(aim.bank || 0, -1, 1) * 0.75 + lean * 0.3;
   const n = rotate([nx, ny, nz], dx, dy, dz, bank);
   return {
     x, y, z, dx, dy, dz, speed: ph.vmax * (0.3 + 0.7 * power),
@@ -217,10 +218,14 @@ export function simulateThrow(world, deer, th) {
         const ci = zz * HASH_N + xx;
         const arr = world.cells[ci];
         if (arr) for (let a = 0; a < arr.length; a++) {
-          const ti = arr[a], tt = TREE_LIST[world.tt[ti]], sc = world.ts[ti];
+          const ti = arr[a], sc = world.ts[ti], tm = TREE_MODELS[world.tt[ti]][world.tv[ti]];
           const dx = px - world.tx[ti], dz = pz - world.tz[ti], d2 = dx * dx + dz * dz;
-          const base = world.ty[ti], tr = tt.trunkR * sc + DISC_R;
-          if (d2 < tr * tr && py > base - 0.5 && py < base + tt.trunkH * sc) {
+          const reach = tm.radius * sc + 0.3;
+          if (d2 > reach * reach) continue;
+          const base = world.ty[ti], hy = py - base;
+          if (hy < -0.5 || hy > tm.height * sc + 0.3) continue;
+          const tr = tm.trunkR * sc + DISC_R;
+          if (d2 < tr * tr && hy < tm.trunkH * sc) {
             const d = Math.sqrt(d2) || 1e-4, nxh = dx / d, nzh = dz / d;
             px = world.tx[ti] + nxh * tr; pz = world.tz[ti] + nzh * tr;
             const vn = vx * nxh + vz * nzh;
@@ -231,21 +236,50 @@ export function simulateThrow(world, deer, th) {
               ev('trunk', -vn);
               if (!hit && -vn > 2) ricochets++;
             }
-          } else if (tt.canRX > 0) {
-            const rxx = tt.canRX * sc, ey = (py - (base + tt.canY * sc)) / (tt.canRY * sc);
-            if (d2 / (rxx * rxx) + ey * ey < 1) {
-              const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
-              const f = 1 - 0.6 * DT; vx *= f; vy *= f; vz *= f;
-              if (rng() < (sp * DT) / tt.mfp) {
-                const k = 0.45 + 0.3 * rng();
-                const j = sp * k * 0.35;
-                vx = vx * k + (rng() - 0.5) * 2 * j; vy = vy * k + (rng() - 0.5) * 2 * j; vz = vz * k + (rng() - 0.5) * 2 * j;
-                wobble(0.6); spin *= 0.7; branches++;
-                ev('branch', sp);
-                const sp2 = Math.sqrt(vx * vx + vy * vy + vz * vz);
-                if (sp2 < 3.2 && py - h > 2.5 && rng() < 0.6) { outcome = 'stuck'; ev('stuck', sp2); break sim; }
-              }
+            continue;
+          }
+          // Branches and leaves are tested in the tree's own space, the same shapes that are drawn.
+          const tc = world.tcos[ti], tsn = world.tsin[ti];
+          const lx = (dx * tc - dz * tsn) / sc, lz = (dx * tsn + dz * tc) / sc, ly = hy / sc;
+          let bounced = false;
+          for (let bi = 0; bi < tm.branches.length; bi++) {
+            const br = tm.branches[bi], rr = br[6] + DISC_R / sc;
+            if (segDist2(lx, ly, lz, br[0], br[1], br[2], br[3], br[4], br[5], cp) >= rr * rr) continue;
+            let nlx = lx - cp[0], nly = ly - cp[1], nlz = lz - cp[2];
+            const nl = Math.hypot(nlx, nly, nlz) || 1e-4; nlx /= nl; nly /= nl; nlz /= nl;
+            const nx = nlx * tc + nlz * tsn, nz = -nlx * tsn + nlz * tc, ny = nly;
+            const push = (rr - nl) * sc; px += nx * push; py += ny * push; pz += nz * push;
+            const vn = vx * nx + vy * ny + vz * nz;
+            if (vn < 0) {
+              vx -= 1.4 * vn * nx; vy -= 1.4 * vn * ny; vz -= 1.4 * vn * nz;
+              vx *= 0.88; vy *= 0.88; vz *= 0.88;
+              wobble(0.5); spin *= 0.7;
+              ev('trunk', -vn);
+              if (!hit && -vn > 2) ricochets++;
             }
+            bounced = true; break;
+          }
+          if (bounced) continue;
+          for (let li = 0; li < tm.leaves.length; li++) {
+            const l = tm.leaves[li], ex = lx - l.x, ez = lz - l.z;
+            if (l.k === 'cone') {
+              const u = (ly - l.y) / l.ry; if (u < 0 || u > 1) continue;
+              const rad = l.rx * (1 - u); if (ex * ex + ez * ez >= rad * rad) continue;
+            } else {
+              const ey = (ly - l.y) / l.ry; if ((ex * ex + ez * ez) / (l.rx * l.rx) + ey * ey >= 1) continue;
+            }
+            // Inside foliage: leaf drag, and now and then a twig knocks the disc about.
+            const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+            const f = 1 - 0.5 * DT; vx *= f; vy *= f; vz *= f;
+            if (rng() < (sp * DT) / tm.mfp) {
+              const k = 0.5 + 0.3 * rng(), j = sp * k * 0.3;
+              vx = vx * k + (rng() - 0.5) * 2 * j; vy = vy * k + (rng() - 0.5) * 2 * j; vz = vz * k + (rng() - 0.5) * 2 * j;
+              wobble(0.6); spin *= 0.7; branches++;
+              ev('branch', sp);
+              const sp2 = Math.sqrt(vx * vx + vy * vy + vz * vz);
+              if (sp2 < 3 && py - h > 2.5 && rng() < 0.5) { outcome = 'stuck'; ev('stuck', sp2); break sim; }
+            }
+            break;
           }
         }
         const rarr = world.rcells[ci];

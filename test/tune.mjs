@@ -9,8 +9,8 @@ const flat = {
 const wind = { dir: 0, speed: 0 };
 for (const d of Object.values(DISCS)) {
   const row = [];
-  for (const [power, pitch] of [[1, 0.1], [1, 0.2], [0.6, 0.12], [1, 0.0]]) {
-    const th = makeThrow(flat, { x: 0, z: 0 }, { yaw: 0, pitch, power, bank: 0 }, d, wind, 1);
+  for (const [power, pitch, bank] of [[1, 0.1, 0], [0.6, 0.12, 0], [1, 0.1, 0.5], [1, 0.1, -0.5], [1, 0.1, 1]]) {
+    const th = makeThrow(flat, { x: 0, z: 0 }, { yaw: 0, pitch, power, bank }, d, wind, 1);
     const r = simulateThrow(flat, [], th);
     // forward is -z, right is +x
     row.push(`${(-r.end.z).toFixed(0)}m ${r.end.x >= 0 ? 'R' : 'L'}${Math.abs(r.end.x).toFixed(0)} h${r.stats.maxH.toFixed(0)} ${r.dur.toFixed(1)}s`);

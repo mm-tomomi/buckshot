@@ -1,7 +1,9 @@
 // three.js view: the low-poly course, deer, hunters, the disc in flight and the cameras.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { WORLD_R, TREE_LIST, DISCS } from './data.js';
+import { WORLD_R, DISCS } from './data.js';
+import { TREE_MODELS } from './trees.js';
+import { discArt, groundTexture, treeAtlas, rockTexture, waterTexture, furTexture, trackTexture } from './art.js';
 import { CELL, GRID_N } from './world.js';
 import { vnoise, lerp, clamp } from './util.js';
 import { eyeHeight } from './sim.js';
@@ -10,50 +12,53 @@ const CHUNK = 250;
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.Quaternion(), tmpC = new THREE.Color();
 
-function tint(geo, hex) {
+function tex(cv, repeat) {
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  return t;
+}
+// Vertex-coloured part of a tree. half 0 uses the bark half of the atlas, 1 the leaf half.
+function tint(geo, hex, half) {
   const g = geo.index ? geo.toNonIndexed() : geo;
-  g.deleteAttribute('uv');
-  const c = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b; }
+  const c = new THREE.Color(hex), n = g.attributes.position.count, arr = new Float32Array(n * 3), uv = g.attributes.uv;
+  for (let i = 0; i < n; i++) {
+    arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
+    const u = uv.getX(i); uv.setX(i, (half ? 0.53 : 0.02) + (u - Math.floor(u * 0.999)) * 0.44);
+  }
   g.setAttribute('color', new THREE.BufferAttribute(arr, 3));
   return g;
 }
-const cyl = (rt, rb, h, seg, y, hex) => tint(new THREE.CylinderGeometry(rt, rb, h, seg, 1, true).translate(0, y, 0), hex);
-const cone = (r, h, y, hex) => tint(new THREE.ConeGeometry(r, h, 6).translate(0, y, 0), hex);
-const blob = (r, sy, x, y, z, hex) => tint(new THREE.IcosahedronGeometry(r, 0).scale(1, sy, 1).translate(x, y, z), hex);
-
-function treeGeometry(type, variant, theme) {
-  const trunk = theme.trunk, can = (theme.canopy[type] || [0x448844])[variant % 3];
+const Y = new THREE.Vector3(0, 1, 0);
+function treeGeometry(typeIdx, variant, theme) {
+  const m = TREE_MODELS[typeIdx][variant], type = m.type;
+  const cactus = type === 'cactus';
+  const trunkCol = type === 'birch' ? 0xe8e4d8 : cactus ? theme.cactus || 0x4f8a4a : theme.trunk;
+  const leafCol = (theme.canopy[type] || [0x448844])[variant % 3];
   const snowy = theme.id === 'winter';
-  switch (type) {
-    case 'pine': return mergeGeometries([
-      cyl(0.12, 0.24, 12, 5, 6, trunk), cone(2.5, 4.2, 4.6, can), cone(2.0, 3.8, 7.4, can), cone(1.35, 3.4, 10.3, snowy ? 0xf4f8fa : can),
-    ]);
-    case 'oak': return mergeGeometries([
-      cyl(0.24, 0.34, 5.8, 5, 2.9, trunk), blob(3.5, 0.86, 0, 7.6, 0, can), blob(2.1, 0.9, 1.7, 6.3, 0.9, can),
-    ]);
-    case 'birch': return mergeGeometries([cyl(0.11, 0.17, 6.8, 5, 3.4, 0xe8e4d8), blob(1.9, 1.55, 0, 8.2, 0, can)]);
-    case 'dead': return mergeGeometries([
-      cyl(0.1, 0.27, 8, 5, 4, trunk),
-      tint(new THREE.CylinderGeometry(0.05, 0.1, 2.6, 4).rotateZ(0.9).translate(-1.0, 5.6, 0), trunk),
-      tint(new THREE.CylinderGeometry(0.05, 0.09, 2.0, 4).rotateZ(-1.0).translate(0.8, 6.6, 0), trunk),
-    ]);
-    default: { // cactus
-      const c = theme.cactus || 0x4f8a4a;
-      return mergeGeometries([
-        tint(new THREE.CylinderGeometry(0.36, 0.4, 5, 7).translate(0, 2.5, 0), c),
-        tint(new THREE.CylinderGeometry(0.2, 0.2, 1.1, 6).rotateZ(Math.PI / 2).translate(0.8, 2.4, 0), c),
-        tint(new THREE.CylinderGeometry(0.2, 0.2, 1.7, 6).translate(1.25, 3.1, 0), c),
-        tint(new THREE.CylinderGeometry(0.18, 0.18, 0.9, 6).rotateZ(Math.PI / 2).translate(-0.7, 3.2, 0), c),
-        tint(new THREE.CylinderGeometry(0.18, 0.18, 1.2, 6).translate(-1.05, 3.7, 0), c),
-      ]);
-    }
+  const parts = [tint(new THREE.CylinderGeometry(m.trunkR * (cactus ? 0.95 : 0.55), m.trunkR * (cactus ? 1 : 1.15), m.trunkH, cactus ? 7 : 6, 1, !cactus).translate(0, m.trunkH / 2, 0), trunkCol, 0)];
+  const q = new THREE.Quaternion(), d = new THREE.Vector3();
+  for (const b of m.branches) {
+    d.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+    const len = d.length(); q.setFromUnitVectors(Y, d.normalize());
+    const geo = new THREE.CylinderGeometry(b[6] * (cactus ? 1 : 0.6), b[6], len, cactus ? 6 : 4, 1, !cactus);
+    geo.applyQuaternion(q); geo.translate((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+    parts.push(tint(geo, trunkCol, 0));
   }
+  m.leaves.forEach((l, i) => {
+    if (l.k === 'cone') {
+      const top = snowy && i === m.leaves.length - 1;
+      parts.push(tint(new THREE.ConeGeometry(l.rx * 1.06, l.ry, 7).rotateY(i).translate(l.x, l.y + l.ry / 2, l.z), top ? 0xf4f8fa : leafCol, 1));
+    } else {
+      parts.push(tint(new THREE.IcosahedronGeometry(1, 0).rotateY(i * 1.7).rotateX(i).scale(l.rx * 1.12, l.ry * 1.12, l.rx * 1.12).translate(l.x, l.y, l.z), leafCol, 1));
+    }
+  });
+  return mergeGeometries(parts);
 }
 
 const box = (w, h, d, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
 const M = (hex) => new THREE.MeshLambertMaterial({ color: hex, flatShading: true });
-const MATS = { fur: M(0xb07a45), dark: M(0x8a5a30), belly: M(0xe6d2b0), white: M(0xffffff), black: M(0x151515), antler: M(0xe8dcc0), skin: M(0xf0c8a0), pants: M(0x4a4a3a), hat: M(0x2f5a2f) };
+const MATS = { fur: new THREE.MeshLambertMaterial({ color: 0xc08a52, flatShading: true }), dark: M(0x8a5a30), belly: M(0xe6d2b0), white: M(0xffffff), black: M(0x151515), antler: M(0xe8dcc0), skin: M(0xf0c8a0), pants: M(0x4a4a3a), hat: M(0x2f5a2f) };
 
 function makeDeer(buck) {
   const root = new THREE.Group(), body = new THREE.Group();
@@ -111,17 +116,25 @@ export class View {
     this.worldGroup = null; this.chunks = []; this.world = null;
     this.deer = new Map(); this.hunters = new Map(); this.baits = [];
     this.dyn = new THREE.Group(); this.scene.add(this.dyn);
+    this.tracks = []; this.trackTex = tex(trackTexture());
+    this.trackGeo = new THREE.PlaneGeometry(0.5, 0.62).rotateX(-Math.PI / 2);
 
     // The disc in flight, its trail, and the one held in your hand.
-    const dg = new THREE.CylinderGeometry(0.2, 0.17, 0.035, 14);
+    this.tex = { ground: tex(groundTexture(), true), atlas: tex(treeAtlas()), rock: tex(rockTexture(), true), water: tex(waterTexture(), true) };
+    this.tex.ground.repeat.set(1, 1); this.tex.water.repeat.set(260, 260);
+    MATS.fur.map = tex(furTexture(), true); MATS.fur.needsUpdate = true;
+    this.discTex = new Map();
+    const dg = new THREE.CylinderGeometry(0.2, 0.17, 0.035, 18);
     this.discMat = M(0xff5a1f);
-    this.disc = new THREE.Mesh(dg, this.discMat); this.disc.visible = false; this.scene.add(this.disc);
+    this.discTop = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    this.discMats = [this.discMat, this.discTop, this.discMat];
+    this.disc = new THREE.Mesh(dg, this.discMats); this.disc.visible = false; this.scene.add(this.disc);
     this.trailN = 40;
     this.trailGeo = new THREE.BufferGeometry();
     this.trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.trailN * 3), 3));
     this.trail = new THREE.Line(this.trailGeo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 }));
     this.trail.frustumCulled = false; this.trail.visible = false; this.scene.add(this.trail);
-    this.hand = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.02, 14), this.discMat);
+    this.hand = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.02, 18), this.discMats);
     this.camera.add(this.hand);
 
     this.parts = [];
@@ -151,6 +164,8 @@ export class View {
     for (const h of this.hunters.values()) this.dyn.remove(h);
     for (const b of this.baits) this.dyn.remove(b);
     this.deer.clear(); this.hunters.clear(); this.baits = [];
+    for (const t of this.tracks) { this.dyn.remove(t.im); t.im.material.dispose(); t.im.dispose(); }
+    this.tracks = [];
     this.fl = null; this.disc.visible = false; this.trail.visible = false; this.sense = null;
 
     const th = world.theme, g = (this.worldGroup = new THREE.Group());
@@ -161,16 +176,21 @@ export class View {
     this.sun.color.set(th.sun);
 
     // Terrain
+    const dirt = new THREE.Color(th.dirt || th.sand);
+    const uvs = new Float32Array(GRID_N * GRID_N * 2);
     const N = GRID_N, pos = new Float32Array(N * N * 3), col = new Float32Array(N * N * 3), H = world.heights;
     const g0 = new THREE.Color(th.ground[0]), g1 = new THREE.Color(th.ground[1]), g2 = new THREE.Color(th.ground[2]);
     const sand = new THREE.Color(th.sand), rock = new THREE.Color(th.rock);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const k = j * N + i, x = -WORLD_R + i * CELL, z = -WORLD_R + j * CELL, h = H[k];
       pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = z;
+      uvs[k * 2] = x / 6; uvs[k * 2 + 1] = z / 6;
       const n = vnoise(x / 70, z / 70, world.seed + 5);
       if (n < 0.5) tmpC.copy(g0).lerp(g1, n * 2); else tmpC.copy(g1).lerp(g2, (n - 0.5) * 2);
       const slope = Math.abs(H[Math.min(k + 1, N * N - 1)] - h) + Math.abs(H[Math.min(k + N, N * N - 1)] - h);
       if (slope > 5.5) tmpC.lerp(rock, clamp((slope - 5.5) / 3, 0, 0.85));
+      const trl = world.trailAt(x, z);
+      if (trl < 0.05) tmpC.lerp(dirt, 0.85 * clamp((0.05 - trl) / 0.028, 0, 1));
       if (h < world.waterLevel + 1.3) tmpC.lerp(sand, clamp((world.waterLevel + 1.3 - h) / 1.3, 0, 1));
       const sh = 0.93 + 0.14 * vnoise(x / 9, z / 9, world.seed + 6);
       col[k * 3] = tmpC.r * sh; col[k * 3 + 1] = tmpC.g * sh; col[k * 3 + 2] = tmpC.b * sh;
@@ -184,18 +204,38 @@ export class View {
     const tg = new THREE.BufferGeometry();
     tg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    tg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
     tg.setIndex(new THREE.BufferAttribute(idx, 1));
     tg.computeBoundingSphere();
-    g.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+    g.add(new THREE.Mesh(tg, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: this.tex.ground })));
 
     // Water and dome
-    const water = new THREE.Mesh(new THREE.CircleGeometry(WORLD_R, 64).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: th.water, transparent: true, opacity: 0.84 }));
+    const water = new THREE.Mesh(new THREE.CircleGeometry(WORLD_R, 64).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: th.water, transparent: true, opacity: 0.86, map: this.tex.water }));
     water.position.y = world.waterLevel; g.add(water);
     const dome = new THREE.Mesh(new THREE.SphereGeometry(WORLD_R, 72, 36), new THREE.MeshBasicMaterial({ color: 0x9fe8ff, wireframe: true, transparent: true, opacity: 0.16, fog: false }));
     g.add(dome);
 
+    // Sky gradient, sun and a few clouds
+    const sg = new THREE.SphereGeometry(4300, 24, 12), sp = sg.attributes.position, sc2 = new Float32Array(sp.count * 3);
+    const hz = new THREE.Color(th.fog), zen = new THREE.Color(th.sky);
+    for (let i = 0; i < sp.count; i++) { tmpC.copy(hz).lerp(zen, clamp(sp.getY(i) / 2600, 0, 1)); sc2[i * 3] = tmpC.r; sc2[i * 3 + 1] = tmpC.g; sc2[i * 3 + 2] = tmpC.b; }
+    sg.setAttribute('color', new THREE.BufferAttribute(sc2, 3));
+    const sky = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
+    sky.renderOrder = -2; g.add(sky);
+    const sunM = new THREE.Mesh(new THREE.IcosahedronGeometry(170, 1), new THREE.MeshBasicMaterial({ color: th.sun, fog: false }));
+    sunM.position.copy(this.sun.position).normalize().multiplyScalar(3900); g.add(sunM);
+    this.clouds = new THREE.Group(); g.add(this.clouds);
+    const cm = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4, rad = 600 + ((i * 577) % 2300), cx = Math.cos(a) * rad, cz = Math.sin(a) * rad, cy = 520 + ((i * 131) % 260);
+      for (let k = 0; k < 4; k++) {
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(60 + ((i * 7 + k * 31) % 60), 0), cm);
+        m.position.set(cx + k * 85 - 120, cy + ((k * 37) % 30), cz + ((k * 53) % 60)); m.scale.y = 0.45; this.clouds.add(m);
+      }
+    }
+
     // Trees, batched into chunks so far-away forest is skipped entirely.
-    const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const treeMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, map: this.tex.atlas });
     const geos = {};
     const nC = Math.ceil((2 * WORLD_R) / CHUNK), buckets = new Map();
     for (let t = 0; t < world.treeCount; t++) {
@@ -210,7 +250,7 @@ export class View {
     for (const b of buckets.values()) {
       const cg = new THREE.Group();
       for (const [kind, list] of b.kinds) {
-        const geo = geos[kind] || (geos[kind] = treeGeometry(TREE_LIST[Math.floor(kind / 3)].id, kind % 3, th));
+        const geo = geos[kind] || (geos[kind] = treeGeometry(Math.floor(kind / 3), kind % 3, th));
         const im = new THREE.InstancedMesh(geo, treeMat, list.length);
         list.forEach((t, i) => {
           const s = world.ts[t];
@@ -225,7 +265,7 @@ export class View {
     }
     // Rocks
     if (world.rockCount) {
-      const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: th.rock, flatShading: true }), world.rockCount);
+      const rm = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: th.rock, flatShading: true, map: this.tex.rock }), world.rockCount);
       for (let i = 0; i < world.rockCount; i++) {
         const r = world.rr[i] * 1.06;
         p.set(world.rx[i], world.ry[i], world.rz[i]); sc.set(r, r, r); e.set(i * 1.3, i * 2.1, i * 0.7);
@@ -279,7 +319,35 @@ export class View {
       this.puff(o.root.position.clone().setY(o.root.position.y + 1.5), 0xb07a45, 14, 6);
     } else { o.mode = 'hop'; o.hop = 0; }
   }
+  // Hoof prints along each deer's path. They fade a step every round and are gone after three.
+  addTracks(moves) {
+    const w = this.world, pts = [];
+    for (const mv of moves) {
+      const dx = mv.tx - mv.fx, dz = mv.tz - mv.fz, len = Math.hypot(dx, dz); if (len < 3) continue;
+      const ux = dx / len, uz = dz / len, n = Math.min(240, Math.floor(len / 2.2)), yaw = Math.atan2(-ux, -uz);
+      for (let i = 1; i <= n; i++) {
+        const side = i % 2 ? 0.3 : -0.3, d = i * 2.2;
+        const x = mv.fx + ux * d - uz * side, z = mv.fz + uz * d + ux * side, h = w.heightAt(x, z);
+        if (h > w.waterLevel + 0.05) pts.push(x, h, z, yaw, d / len);
+      }
+    }
+    for (const t of this.tracks) t.age++;
+    while (this.tracks.length && this.tracks[0].age > 2) { const t = this.tracks.shift(); this.dyn.remove(t.im); t.im.material.dispose(); t.im.dispose(); }
+    if (!pts.length) return;
+    const mat = new THREE.MeshBasicMaterial({ map: this.trackTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const im = new THREE.InstancedMesh(this.trackGeo, mat, pts.length / 5);
+    const m4 = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion(), n3 = new THREE.Vector3();
+    for (let i = 0; i < pts.length; i += 5) {
+      w.normalAt(pts[i], pts[i + 2], n3);
+      tmpQ.setFromUnitVectors(UP, n3); q.setFromAxisAngle(UP, pts[i + 3]); tmpQ.multiply(q);
+      p.set(pts[i], pts[i + 1], pts[i + 2]).addScaledVector(n3, 0.05);
+      m4.compose(p, tmpQ, s); im.setMatrixAt(i / 5, m4);
+    }
+    im.instanceMatrix.needsUpdate = true; im.frustumCulled = false; im.renderOrder = 1;
+    this.dyn.add(im); this.tracks.push({ im, age: 0 });
+  }
   moveDeer(moves) {
+    this.addTracks(moves);
     for (const mv of moves) {
       const o = this.deer.get(mv.id); if (!o || o.mode === 'dead' || o.mode === 'rag') continue;
       o.mode = 'run'; o.run = { ...mv, t: 0, dur: 2.7 };
@@ -304,16 +372,25 @@ export class View {
     this.camera.position.set(pl.x + cy * lean * 0.5, w.heightAt(pl.x, pl.z) + eyeHeight(aim.crouch || 0), pl.z - sy * lean * 0.5);
     this.camera.rotation.set(aim.pitch, aim.yaw, -lean * 0.18);
     const pull = aim.pull || 0, d = DISCS[discId];
-    if (d) this.discMat.color.set(d.color);
+    if (d) this.discLook(d);
     this.hand.visible = !this.fl;
     this.hand.position.set(0.3 + lean * 0.08 - pull * 0.1, -0.26 - pull * 0.03, -0.62 + pull * 0.26);
     this.hand.rotation.set(0.25, 0, -0.15 - pull * 0.5);
   }
 
+  discLook(d) {
+    if (this.lookId === d.id) return;
+    this.lookId = d.id;
+    this.discMat.color.set(d.color);
+    let t = this.discTex.get(d.id);
+    if (!t) { t = tex(discArt(d, 256)); this.discTex.set(d.id, t); }
+    this.discTop.map = t; this.discTop.needsUpdate = true;
+  }
+
   startFlight(msg, cb) {
     const s = msg.traj.samples;
     this.fl = { s, dt: msg.traj.dt, n: s.length / 6, t: 0, dur: msg.dur, ev: msg.events, ei: 0, cb, done: false, hit: msg.res.hit, dir: new THREE.Vector3(0, 0, -1), spin: 0, seen: 0 };
-    this.discMat.color.set(DISCS[msg.res.disc].color);
+    this.discLook(DISCS[msg.res.disc]);
     this.disc.visible = true; this.hand.visible = false;
     const a = this.trailGeo.attributes.position.array;
     for (let i = 0; i < this.trailN; i++) { a[i * 3] = s[0] / 50; a[i * 3 + 1] = s[1] / 50; a[i * 3 + 2] = s[2] / 50; }
@@ -340,6 +417,9 @@ export class View {
       pt.m.rotation.x += dt * 8; pt.m.rotation.y += dt * 6;
       if (pt.life <= 0) pt.m.visible = false;
     }
+    for (const t of this.tracks) { const m = t.im.material, to = [0.85, 0.5, 0.22][t.age] || 0; m.opacity += (to - m.opacity) * Math.min(1, dt * 0.9); }
+    this.tex.water.offset.x = this.time * 0.004; this.tex.water.offset.y = this.time * 0.0025;
+    if (this.clouds) this.clouds.rotation.y = this.time * 0.003;
     this.renderer.render(this.scene, this.camera);
     this.drawSense(dt);
   }

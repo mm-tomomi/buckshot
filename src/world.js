@@ -1,7 +1,8 @@
 // Procedural course generation. Pure data (no three.js) so the host simulation,
 // the CPU players and the headless tests can all use it.
 import { fbm, vnoise, hash2, smoothstep, lerp } from './util.js';
-import { THEMES, TREE_LIST, TREE_INDEX, WORLD_R } from './data.js';
+import { THEMES, WORLD_R } from './data.js';
+import { TREE_INDEX, VARIANTS } from './trees.js';
 
 export const CELL = 10; // terrain grid spacing, metres
 export const GRID_N = (2 * WORLD_R) / CELL + 1; // vertices per side
@@ -63,6 +64,11 @@ export function generateWorld(seed, themeId) {
     out[0] = -dx / l; out[1] = 1 / l; out[2] = -dz / l;
     return out;
   };
+  // Trails: winding tree-free corridors along the contour lines of a noise field.
+  // Returns 0 on the middle of a trail, rising with distance from it.
+  world.trailAt = function (x, z) {
+    return Math.abs(fbm(x / 300, z / 300, seed + 31, 2) - 0.5);
+  };
   world.isLand = function (x, z, margin = 0.3) {
     return x * x + z * z < (WORLD_R - 15) * (WORLD_R - 15) && world.heightAt(x, z) > wl + margin;
   };
@@ -95,7 +101,10 @@ export function generateWorld(seed, themeId) {
       if (d2 > (WORLD_R - 12) * (WORLD_R - 12) || d2 < 38 * 38) continue;
       // Clumpy density: thick stands, thin woods and open glades.
       const dn = vnoise(x / 190, z / 190, seed + 7);
-      let dens = (0.12 + 0.88 * smoothstep(0.3, 0.62, dn)) * theme.density;
+      const tr = world.trailAt(x, z);
+      if (tr < 0.022) continue; // keep the trail clear
+      let dens = (0.15 + 0.85 * smoothstep(0.3, 0.62, dn)) * theme.density;
+      if (tr < 0.07) dens = Math.max(dens, 0.95); // trees crowd the trail edges
       dens *= smoothstep(38, 110, Math.sqrt(d2)) * 0.75 + 0.25;
       if (r1 > dens) continue;
       const h = world.heightAt(x, z);
@@ -103,9 +112,9 @@ export function generateWorld(seed, themeId) {
       let pick = hash2(i, j, seed + 14) * wsum, type = types[0][0];
       for (const [ti, w] of types) { if (pick < w) { type = ti; break; } pick -= w; }
       tx.push(x); tz.push(z); ty.push(h - 0.15);
-      ts.push(0.75 + 0.65 * hash2(i, j, seed + 15));
+      ts.push(0.8 + 0.5 * hash2(i, j, seed + 15));
       tt.push(type);
-      tv.push(Math.floor(hash2(i, j, seed + 16) * 3));
+      tv.push(Math.floor(hash2(i, j, seed + 16) * VARIANTS));
       trot.push(hash2(i, j, seed + 17) * Math.PI * 2);
     }
   }
@@ -113,6 +122,7 @@ export function generateWorld(seed, themeId) {
   world.tx = Float32Array.from(tx); world.tz = Float32Array.from(tz); world.ty = Float32Array.from(ty);
   world.ts = Float32Array.from(ts); world.tt = Uint8Array.from(tt); world.tv = Uint8Array.from(tv);
   world.trot = Float32Array.from(trot);
+  world.tcos = world.trot.map(Math.cos); world.tsin = world.trot.map(Math.sin);
   for (let k = 0; k < world.treeCount; k++) {
     const ci = hashIndex(world.tx[k], world.tz[k]);
     (world.cells[ci] || (world.cells[ci] = [])).push(k);
@@ -149,4 +159,3 @@ export function hashIndex(x, z) {
   return cz * HASH_N + cx;
 }
 
-export { TREE_LIST };

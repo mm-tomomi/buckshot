@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>BuckShot</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦌</text></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><circle cx='24' cy='24' r='22' fill='%23ff7a1a'/><path d='M18 22l-3-9m3 9l-8-5m8 5c2-2 10-2 12 0m0 0l3-9m-3 9l8-5' stroke='%232a1206' stroke-width='3' stroke-linecap='round' fill='none'/><path d='M16 22c0 10 3 20 8 20s8-10 8-20z' fill='%232a1206'/></svg>" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
@@ -12,21 +12,26 @@
     <canvas id="overlay"></canvas>
 
     <div id="hud" class="hidden">
-      <div id="scores" class="panel"></div>
+      <div id="scores"></div>
       <div id="banner"></div>
-      <div id="wind" class="panel">
-        <div id="windDial"><div id="windArrow">➤</div></div>
-        <div id="windText"></div>
+      <div id="topright">
+        <button id="leave" class="ghost small">Leave</button>
+        <div id="wind"><div id="windDial"><div id="windArrow"></div></div><div id="windText"></div></div>
       </div>
       <div id="crosshair"></div>
       <div id="power"><div id="powerFill"></div></div>
-      <div id="stance" class="panel"></div>
-      <div id="disc" class="panel"></div>
-      <div id="tools" class="panel"></div>
+      <div id="abilities"></div>
+      <div id="disc"></div>
+      <div id="mapwrap"><div id="stance"></div><canvas id="minimap" width="360" height="360"></canvas></div>
       <div id="grab" class="hidden">Click to play</div>
       <div id="hitcard" class="hidden"></div>
       <div id="toasts"></div>
-      <button id="leave" class="small">Leave</button>
+      <div id="alert"></div>
+    </div>
+
+    <div id="jukebox" class="hidden min">
+      <div class="ytwrap"><div class="yt"></div></div>
+      <div class="jbar"><button data-j="prev">&#9198;</button><button data-j="play">&#9654;</button><button data-j="next">&#9197;</button><button data-j="hide">&#9835;</button></div>
     </div>
 
     <div id="screen"></div>

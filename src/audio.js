@@ -24,7 +24,7 @@ export class Sound {
   applyVolumes() {
     if (!this.ctx) return;
     this.gAmb.gain.value = this.prefs.ambience * 0.5;
-    this.gMus.gain.value = this.prefs.music * 0.35;
+    this.gMus.gain.value = this.musicMuted ? 0 : this.prefs.music * 0.35;
     this.gSfx.gain.value = this.prefs.sfx * 0.8;
   }
   setAmbience(kind) { this.amb = kind; }
@@ -106,6 +106,31 @@ export class Sound {
       this.timers[1] = setTimeout(sched, 120);
     };
     sched();
+  }
+
+  // ---- Positional deer calls ----
+  listen(x, y, z, fx, fy, fz) {
+    if (!this.ctx) return;
+    const l = this.ctx.listener;
+    if (l.positionX) {
+      l.positionX.value = x; l.positionY.value = y; l.positionZ.value = z;
+      l.forwardX.value = fx; l.forwardY.value = fy; l.forwardZ.value = fz;
+      l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
+    } else { l.setPosition(x, y, z); l.setOrientation(fx, fy, fz, 0, 1, 0); }
+  }
+  deerCall(x, y, z, delay, buck) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const c = this.ctx, t = c.currentTime + delay, pan = c.createPanner();
+    pan.panningModel = 'HRTF'; pan.distanceModel = 'inverse'; pan.refDistance = 70; pan.rolloffFactor = 1;
+    if (pan.positionX) { pan.positionX.value = x; pan.positionY.value = y; pan.positionZ.value = z; } else pan.setPosition(x, y, z);
+    pan.connect(this.gSfx);
+    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; f.connect(pan);
+    const base = (buck ? 150 : 310) * (0.9 + Math.random() * 0.2), dur = buck ? 0.5 : 0.7;
+    f.frequency.value = base * 3;
+    const o = this.tone(f, 'sawtooth', base * 1.15, base * 0.82, t, dur, 1.6, 0.05);
+    const l = c.createOscillator(), lg = c.createGain();
+    l.frequency.value = buck ? 28 : 11; lg.gain.value = base * 0.09; l.connect(lg); lg.connect(o.frequency); l.start(t); l.stop(t + dur + 0.05);
+    if (buck) this.tone(f, 'sawtooth', base, base * 0.8, t + dur + 0.12, 0.3, 1.2, 0.03);
   }
 
   // ---- Effects ----
