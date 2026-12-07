@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BuckShot</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦌</text></svg>" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+
+    <div id="hud" class="hidden">
+      <div id="scores" class="panel"></div>
+      <div id="banner"></div>
+      <div id="wind" class="panel">
+        <div id="windDial"><div id="windArrow">➤</div></div>
+        <div id="windText"></div>
+      </div>
+      <div id="crosshair"></div>
+      <div id="power"><div id="powerFill"></div></div>
+      <div id="stance" class="panel"></div>
+      <div id="disc" class="panel"></div>
+      <div id="tools" class="panel"></div>
+      <div id="grab" class="hidden">Click to grab the mouse</div>
+      <div id="hitcard" class="hidden"></div>
+      <div id="toasts"></div>
+      <button id="leave" class="small">Leave</button>
+    </div>
+
+    <div id="screen"></div>
+    <div id="modal" class="hidden"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
